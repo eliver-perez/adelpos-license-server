@@ -34,6 +34,7 @@ final class CommercialService
 		private LicenseHistory $history,
 		private ScheduledChanges $scheduled,
 		private PaidPeriods $paidPeriods,
+		private CloudService $cloud,
 	) {}
 
 	/**
@@ -128,6 +129,8 @@ final class CommercialService
 			$paymentId,
 			$license['license_id'],
 		]);
+		// ADEL POS Cloud por plan se decide con el catálogo vigente al renovar (contrato §11.5).
+		$this->cloud->decide($license, 'renewal', $actor);
 		$signed = $this->publisher->commercialChange($license['license_id'], false);
 		$id = Uuid::text($license['license_id']);
 		$this->history->record($id, $actor->id, 'license.renewed', $request['note'], $request['reference'], [
@@ -234,6 +237,10 @@ final class CommercialService
 				$terms = $request['terms'];
 				$target = $conversion['target'];
 				$period = $conversion['period'];
+				if ($terms['license_type'] === 'perpetual') {
+					// Una perpetua nunca tiene ADEL POS Cloud por plan (contrato §11.5).
+					$this->cloud->detachPlanBeforeBecomingPerpetual($license);
+				}
 				$this->db->execute(
 					'UPDATE licenses
 						SET license_type=?,billing_period=?,trial_duration=NULL,updates_months=?,grace_days=?,
@@ -281,6 +288,8 @@ final class CommercialService
 					$paymentId,
 					$license['license_id'],
 				]);
+				// Al convertirse, se aplican las reglas del tipo nuevo (contrato §11.5).
+				$this->cloud->decide($license, 'conversion', $actor);
 				$signed = $this->publisher->commercialChange($license['license_id'], false);
 				$id = Uuid::text($license['license_id']);
 				$this->history->record($id, $actor->id, 'license.converted', $request['note'], $request['reference'], [
@@ -706,6 +715,9 @@ final class CommercialService
 		} else {
 			$this->scheduled->resolve($license['license_id'], 'replaced', $actor);
 		}
+		// ADEL POS Cloud por plan, con el plan nuevo y el catálogo vigente (contrato §11.5). Una renovación con plan
+		// nuevo es una renovación.
+		$this->cloud->decide($license, $change['kind'] === 'renewal' ? 'renewal' : 'plan_change', $actor);
 		$signed = $this->publisher->commercialChange($license['license_id'], false);
 		$this->history->record(
 			$id,

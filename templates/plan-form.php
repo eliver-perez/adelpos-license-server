@@ -40,6 +40,11 @@ foreach (LicenseTerms::PRICES as $column) {
 	$values[$column] = V::old($column, $plan[$column] ?? '', $formUrl);
 }
 $applyExisting = V::old('apply_to', 'new', $formUrl) === 'existing';
+// ADEL POS Cloud (contrato §11.5): la casilla refleja el plan, o lo escrito si el formulario volvió.
+$includesCloud = V::hasOld($formUrl)
+	? V::old('includes_cloud', '', $formUrl) === '1'
+	: (bool) ($plan['includes_cloud'] ?? false);
+$planIncludedCloud = (bool) ($plan['includes_cloud'] ?? false);
 // Datos para el conteo previo: los cupos actuales del plan y las licencias que la propagación alcanzaría.
 $current = [];
 foreach (array_keys(LicenseTerms::LIMITS) as $limit) {
@@ -163,6 +168,32 @@ $currentJson = json_encode($current, JSON_THROW_ON_ERROR);
 					Todos son opcionales. Sin IVA ni facturas: es el monto que se sugiere cobrar. Sin precio, el monto se
 					escribe a mano al cobrar.
 				</div>
+				<div class="section-heading mt-5">
+					<span>ADEL POS Cloud</span>
+					<h2>Función incluida</h2>
+				</div>
+				<label class="form-check">
+					<input
+						class="form-check-input"
+						type="checkbox"
+						name="includes_cloud"
+						value="1"
+						data-testid="includes-cloud"
+						<?= $includesCloud ? 'checked' : '' ?>
+					>
+					Incluye ADEL POS Cloud
+				</label>
+				<div class="form-text">
+					En suscripciones y pruebas de este plan. Una perpetua nunca la tiene por plan: puede comprarla como
+					agregado mensual. Incluirla llega a las licencias existentes solo si eliges «también a las existentes».
+				</div>
+				<?php if ($planIncludedCloud): ?>
+					<label class="form-check mt-2">
+						<input class="form-check-input" type="checkbox" name="confirm_cloud_removal" value="1">
+						Si quito ADEL POS Cloud, entiendo que las licencias de este plan la conservan hasta el vencimiento que
+						tienen y su renovación siguiente ya no la incluye.
+					</label>
+				<?php endif; ?>
 				<?php if (!$isNew): ?>
 					<div class="section-heading mt-5">
 						<span>04</span>

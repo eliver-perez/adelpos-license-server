@@ -44,6 +44,7 @@ final class LicenseTerms
 		'perpetual' => 'Perpetua',
 		'maintenance' => 'Mantenimiento anual',
 		'trial' => 'Prueba',
+		'cloud_addon' => 'ADEL POS Cloud, agregado mensual',
 	];
 
 	/** Meses de actualizaciones que compra el mantenimiento de una perpetua (decisión 4). */

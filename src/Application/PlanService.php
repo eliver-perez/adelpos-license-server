@@ -30,6 +30,8 @@ final class PlanService
 		private Clock $clock,
 		private RevisionPublisher $publisher,
 		private LicenseHistory $history,
+		private CloudService $cloud,
+		private Alerts $alerts,
 	) {}
 
 	/** Crea un plan. No hay licencias que lo sigan, así que no hay nada que propagar. */
@@ -51,8 +53,8 @@ final class PlanService
 				$this->db->execute(
 					'INSERT INTO plans(plan_id,display_name,cash_registers,order_takers,kitchen_displays,
 							price_monthly,price_quarterly,price_semiannual,price_annual,price_perpetual,
-							price_maintenance,state,row_version,created_at,updated_at)
-						VALUES (?,?,?,?,?,?,?,?,?,?,?,\'active\',1,?,?)',
+							price_maintenance,includes_cloud,state,row_version,created_at,updated_at)
+						VALUES (?,?,?,?,?,?,?,?,?,?,?,?,\'active\',1,?,?)',
 					[$planId, ...array_values(self::columns($values)), $now, $now],
 				);
 				$this->audit->append($actor->id, 'plan.created', 'plan', $planId, ['values' => self::audited($values)]);
@@ -72,13 +74,14 @@ final class PlanService
 		$applyTo = Input::choice($input, 'apply_to', self::APPLY_TO);
 		$reason = Input::text($input, 'reason', 500, false);
 		$version = (int) ($input['version'] ?? 0);
+		$confirmed = ($input['confirm_cloud_removal'] ?? '') === '1';
 		return $this->operations->run(
 			$actor,
 			['superadmin'],
 			$operationId,
 			'plan.update',
-			[$planId, $values, $applyTo, $reason, $version],
-			function () use ($actor, $planId, $values, $applyTo, $reason, $version): array {
+			[$planId, $values, $applyTo, $reason, $version, $confirmed],
+			function () use ($actor, $planId, $values, $applyTo, $reason, $version, $confirmed): array {
 				// El producto primero, como en toda operación que toca licencias; después el plan.
 				$this->db->one('SELECT product_id FROM products WHERE product_id=? FOR SHARE', ['adel_pos']);
 				$plan =
@@ -97,11 +100,23 @@ final class PlanService
 				if ($changes === []) {
 					throw new Problem('El plan no cambió.');
 				}
+				$cloudAdded = !$plan['includes_cloud'] && $values['includes_cloud'];
+				$cloudRemoved = (bool) $plan['includes_cloud'] && !$values['includes_cloud'];
+				// Quitar ADEL POS Cloud de un plan sí alcanza a las licencias existentes: se confirma sabiendo
+				// cuántas son (contrato §11.5).
+				$affected = $cloudRemoved ? $this->cloudHolders($planId) : [];
+				if ($affected !== [] && !$confirmed) {
+					throw new Problem(
+						'Al quitar ADEL POS Cloud de este plan, ' .
+							count($affected) .
+							' licencias dejan de tenerla al terminar su periodo pagado. Revisa la lista y confirma el cambio.',
+					);
+				}
 				$this->db->execute(
 					'UPDATE plans
 						SET display_name=?,cash_registers=?,order_takers=?,kitchen_displays=?,price_monthly=?,
 							price_quarterly=?,price_semiannual=?,price_annual=?,price_perpetual=?,
-							price_maintenance=?,row_version=row_version+1,updated_at=?
+							price_maintenance=?,includes_cloud=?,row_version=row_version+1,updated_at=?
 						WHERE plan_id=?',
 					[...array_values(self::columns($values)), $this->clock->sql(), $planId],
 				);
@@ -113,9 +128,16 @@ final class PlanService
 					}
 				}
 				$result = ['licenses_updated' => 0, 'revisions_signed' => 0, 'scheduled_updated' => 0];
-				if ($applyTo === 'existing' && $increases !== []) {
-					$result = $this->propagate($actor, $planId, $values['display_name'], $increases);
+				// Incluir ADEL POS Cloud es un aumento: llega a las existentes solo si se eligió (§11.1 y §11.5).
+				if ($applyTo === 'existing' && ($increases !== [] || $cloudAdded)) {
+					$result = $this->propagate($actor, $planId, $values['display_name'], $increases, $cloudAdded);
 				}
+				// Quitarla no cambia nada en este momento: cada licencia la conserva hasta el vencimiento que tenía, y
+				// queda una alerta por licencia para avisar al cliente.
+				foreach ($affected as $license) {
+					$this->alerts->cloudPlanRemoved($license, $values['display_name']);
+				}
+				$result['cloud_alerts'] = count($affected);
 				$this->audit->append(
 					$actor->id,
 					'plan.updated',
@@ -181,12 +203,34 @@ final class PlanService
 	}
 
 	/**
+	 * Licencias que hoy tienen ADEL POS Cloud por este plan, bloqueadas: las que la perderán en su renovación
+	 * siguiente si el plan deja de incluirla.
+	 */
+	private function cloudHolders(string $planId): array
+	{
+		return $this->db->all(
+			"SELECT *
+				FROM licenses
+				WHERE plan_id=? AND cloud_source='plan' AND commercial_status='issued'
+				ORDER BY license_id
+				FOR UPDATE",
+			[$planId],
+		);
+	}
+
+	/**
 	 * Aplica los aumentos a las licencias que siguen el plan: no personalizadas ni revocadas;
 	 * perpetuas, licencias sin activar, y suscripciones y pruebas vigentes o en tolerancia.
-	 * Una licencia sin activar toma los números nuevos y los firma al activarse.
+	 * Una licencia sin activar toma los números nuevos y los firma al activarse. Si el plan ahora incluye
+	 * ADEL POS Cloud, las suscripciones y pruebas activadas la reciben por plan (un agregado termina ahí).
 	 */
-	private function propagate(Actor $actor, string $planId, string $planName, array $increases): array
-	{
+	private function propagate(
+		Actor $actor,
+		string $planId,
+		string $planName,
+		array $increases,
+		bool $cloudAdded,
+	): array {
 		$now = $this->clock->sql();
 		$licenses = $this->db->all(
 			"SELECT *
@@ -214,17 +258,20 @@ final class PlanService
 					$parameters[] = $count;
 				}
 			}
-			if ($assignments === []) {
+			if ($assignments !== []) {
+				$this->db->execute('UPDATE licenses SET ' . implode(',', $assignments) . ' WHERE license_id=?', [
+					...$parameters,
+					$license['license_id'],
+				]);
+			}
+			$cloudChanged = $cloudAdded && $this->cloud->decide($license, 'propagation', $actor);
+			if ($assignments === [] && !$cloudChanged) {
 				continue;
 			}
-			$this->db->execute(
-				'UPDATE licenses
-					SET ' .
-					implode(',', $assignments) .
-					',row_version=row_version+1,updated_at=?
-					WHERE license_id=?',
-				[...$parameters, $now, $license['license_id']],
-			);
+			$this->db->execute('UPDATE licenses SET row_version=row_version+1,updated_at=? WHERE license_id=?', [
+				$now,
+				$license['license_id'],
+			]);
 			++$updated;
 			$signed += $this->publisher->commercialChange($license['license_id'], false);
 			$this->recordLicense($actor, $license['license_id'], $planId, $planName);
@@ -271,6 +318,8 @@ final class PlanService
 				'El precio ' . mb_strtolower(LicenseTerms::TERM_LABELS[$term]),
 			);
 		}
+		// Casilla «Incluye ADEL POS Cloud»: marcada envía «1»; sin marcar, no se envía.
+		$values['includes_cloud'] = ($input['includes_cloud'] ?? '') === '1';
 		return $values;
 	}
 
@@ -281,6 +330,7 @@ final class PlanService
 		foreach ($values as $name => $value) {
 			$columns[$name] = str_starts_with($name, 'price_') && $value !== null ? Money::toSql($value) : $value;
 		}
+		$columns['includes_cloud'] = $values['includes_cloud'] ? 1 : 0;
 		return $columns;
 	}
 
@@ -296,7 +346,7 @@ final class PlanService
 		$changes = [];
 		foreach (self::columns($values) as $name => $after) {
 			$before = $plan[$name];
-			if (in_array($name, array_keys(LicenseTerms::LIMITS), true)) {
+			if (in_array($name, [...array_keys(LicenseTerms::LIMITS), 'includes_cloud'], true)) {
 				$before = (int) $before;
 			}
 			if ($before !== $after) {

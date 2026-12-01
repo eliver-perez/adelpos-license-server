@@ -18,6 +18,7 @@ final class Alerts
 	public const TYPES = [
 		'transfer_blocked' => 'Transferencia por autoservicio bloqueada',
 		'frequent_transfers' => 'Transferencias frecuentes',
+		'cloud_plan_removed' => 'Avisar al cliente: ADEL POS Cloud deja de estar incluida',
 	];
 
 	/** Servidores distintos que se guardan en el detalle de un intento bloqueado. */
@@ -164,6 +165,27 @@ final class Alerts
 				'pending_to_server_id' => $servers['to_server'],
 			];
 		});
+	}
+
+	/**
+	 * Aviso para el cliente (contrato §11.5): el plan de la licencia dejó de incluir ADEL POS Cloud. La licencia la
+	 * conserva hasta el vencimiento que tenía, y su renovación siguiente ya no la extiende. Una por licencia; si el
+	 * plan la vuelve a quitar antes de que alguien la revise, suma un caso.
+	 *
+	 * @param array $license fila de «licenses», bloqueada
+	 * @return array{alert_id: string, attempts: int, opened: bool}
+	 */
+	public function cloudPlanRemoved(array $license, string $planName): array
+	{
+		return $this->raise(
+			$license['license_id'],
+			'cloud_plan_removed',
+			fn(?array $previous): array => [
+				'plan_id' => $license['plan_id'],
+				'plan_name' => $planName,
+				'until' => Protocol::utc($license['cloud_until']),
+			],
+		);
 	}
 
 	/**

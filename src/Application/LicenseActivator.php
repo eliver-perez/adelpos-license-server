@@ -11,7 +11,12 @@ use AdelPos\License\Infrastructure\{Clock, Database};
  */
 final class LicenseActivator
 {
-	public function __construct(private Database $db, private Clock $clock, private RevisionPublisher $publisher) {}
+	public function __construct(
+		private Database $db,
+		private Clock $clock,
+		private RevisionPublisher $publisher,
+		private CloudService $cloud,
+	) {}
 
 	/**
 	 * Crea la activación, fija el primer periodo de la licencia si todavía no empieza y firma
@@ -27,7 +32,10 @@ final class LicenseActivator
 	{
 		// Un solo instante para todo: el inicio del periodo es el momento de la activación.
 		$now = $this->clock->now();
-		$this->startFirstPeriod($license, $now);
+		if ($this->startFirstPeriod($license, $now)) {
+			// ADEL POS Cloud por plan se decide al activar, con el catálogo vigente (contrato §11.5).
+			$this->cloud->decide($license, 'activation', null);
+		}
 		return $this->attach($license, $serverId, $publicKey, $appVersion, $now);
 	}
 
@@ -72,11 +80,11 @@ final class LicenseActivator
 	 * activación, o cuando se aprueba la primera solicitud sin internet. Se calcula en la zona
 	 * horaria del cliente y se guarda con su día y hora ancla.
 	 */
-	private function startFirstPeriod(array $license, \DateTimeImmutable $now): void
+	private function startFirstPeriod(array $license, \DateTimeImmutable $now): bool
 	{
 		if ($license['period_starts_at'] !== null) {
 			// Las fechas son de la licencia: al activarse en otra computadora conserva las suyas.
-			return;
+			return false;
 		}
 		$customer = $this->db->one('SELECT time_zone FROM customers WHERE id=?', [$license['customer_id']]);
 		if (!$customer) {
@@ -96,5 +104,6 @@ final class LicenseActivator
 				$license['license_id'],
 			],
 		);
+		return true;
 	}
 }

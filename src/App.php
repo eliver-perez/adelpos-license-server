@@ -9,6 +9,7 @@ use AdelPos\License\Application\{
 	AdminService,
 	AuthService,
 	CatalogService,
+	CloudService,
 	CommercialService,
 	DocumentService,
 	LicenseActivator,
@@ -66,6 +67,7 @@ final class App
 	public readonly ScheduledChanges $scheduledChanges;
 	public readonly Transfers $transfers;
 	public readonly Alerts $alerts;
+	public readonly CloudService $cloud;
 
 	public function __construct(public readonly Config $config, public readonly Database $db, ?Clock $clock = null)
 	{
@@ -90,7 +92,18 @@ final class App
 			$this->trustedDevices,
 		);
 		$operations = new Operations($db, $this->crypto, $this->clock);
-		$activator = new LicenseActivator($db, $this->clock, $this->publisher);
+		$this->payments = new Payments($db, $this->clock, $this->audit);
+		$history = new LicenseHistory($db, $this->audit, $this->clock);
+		$this->cloud = new CloudService(
+			$db,
+			$operations,
+			$this->clock,
+			$this->publisher,
+			$this->payments,
+			$history,
+			$this->audit,
+		);
+		$activator = new LicenseActivator($db, $this->clock, $this->publisher, $this->cloud);
 		$this->alerts = new Alerts($db, $this->clock, $this->audit, $operations);
 		$this->transfers = new Transfers(
 			$db,
@@ -114,8 +127,6 @@ final class App
 			$this->alerts,
 		);
 		$this->catalog = new CatalogService($db, $operations, $this->audit, $this->clock);
-		$this->payments = new Payments($db, $this->clock, $this->audit);
-		$history = new LicenseHistory($db, $this->audit, $this->clock);
 		$this->licenses = new LicenseService(
 			$db,
 			$operations,
@@ -126,8 +137,24 @@ final class App
 			$this->payments,
 			$history,
 		);
-		$this->plans = new PlanService($db, $operations, $this->audit, $this->clock, $this->publisher, $history);
-		$this->scheduledChanges = new ScheduledChanges($db, $this->clock, $this->publisher, $history, $this->audit);
+		$this->plans = new PlanService(
+			$db,
+			$operations,
+			$this->audit,
+			$this->clock,
+			$this->publisher,
+			$history,
+			$this->cloud,
+			$this->alerts,
+		);
+		$this->scheduledChanges = new ScheduledChanges(
+			$db,
+			$this->clock,
+			$this->publisher,
+			$history,
+			$this->audit,
+			$this->cloud,
+		);
 		$this->commercial = new CommercialService(
 			$db,
 			$operations,
@@ -137,6 +164,7 @@ final class App
 			$history,
 			$this->scheduledChanges,
 			new PaidPeriods($db),
+			$this->cloud,
 		);
 		$this->offline = new OfflineService(
 			$db,

@@ -3857,3 +3857,51 @@ Verificador Go (38, todas detectadas, por el agente): ver el detalle en DECISION
 | Playwright completo (el panel cambió: sin casillas de módulos) | OK; 48 capturas. La expectativa del resumen pasó de «Módulos» a «ADEL POS Cloud» |
 | `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos |
 | Bases y usuarios `adelpos_license_test_*` | 0 y 0 |
+
+---
+
+## Etapa 6 · Fase 3 — Reglas comerciales de ADEL POS Cloud
+
+Fecha: 2026-11-30. Estado: **cerrada**.
+
+### E6-3.1 Qué cambió
+
+| Pieza | Qué hace |
+| --- | --- |
+| Migración `011_adel_pos_cloud.sql` | `plans.includes_cloud` (ningún plan la incluye al empezar), `products.cloud_addon_price` (vacío al empezar), el concepto y plazo `cloud_addon` en el registro de pagos, la tabla `license_cloud_events` (historial de solo inserción) y la alerta `cloud_plan_removed` |
+| `Domain\CloudCharge` | El cobro del agregado: cortes de la licencia en suscripción y ancla del primer pago en perpetua; primer pago proporcional (días restantes ÷ días del periodo, redondeo al centavo con la mitad hacia arriba); pagos siguientes dentro de la tolerancia (`until` + 5 días, exclusivo) por un mes completo y, fuera de ella, proporcional otra vez (suscripción) o ancla nueva (perpetua); el tope de `expires_at` |
+| `CalendarPeriod::cutsAround` y `calendarDaysBetween` | El corte siguiente y el anterior a una fecha local, y los días de calendario locales entre dos instantes |
+| `Domain\CloudEntitlement` | La función por plan después de cada operación (DECISIONS, sección 20, Fase 3, n.º 1 a 4) |
+| `Application\CloudService` | Precio del agregado (solo el superadministrador, auditado); activar y pagar el agregado con su vista previa; quitarlo con motivo; y `decide()`, que usan las demás operaciones |
+| Operaciones existentes | La primera activación, la renovación, la conversión, el cambio de plan, el cambio programado (también por la tarea diaria) y la propagación del catálogo deciden la función por plan; quitarla de un plan exige confirmación y deja una alerta por licencia |
+| Panel | Solo la casilla «Incluye ADEL POS Cloud» del plan y su confirmación; lo demás es de la Fase 6 |
+
+### E6-3.2 Pruebas
+
+| Archivo | Qué comprueba |
+| --- | --- |
+| `tests/Unit/CloudChargeTest.php` | Los 25 cobros de los archivos de prueba del contrato, calculados a mano por separado: meses de 28, 29, 30 y 31 días, pago el día del corte (antes y después de su hora) y el día anterior, pagos siguientes en tiempo, en el límite y fuera de tolerancia, en suscripción y en perpetua, el tope de `expires_at`, ancla 31, precio vacío y los cambios de horario de Nueva York (hora inexistente y hora repetida); y un pago cuya fecha local no es la de UTC |
+| `tests/Unit/CloudEntitlementTest.php` | Cada rama de la regla por plan |
+| `tests/Integration/CloudCommerceTest.php` | 16 pruebas: el catálogo inicial y quién lo configura; por plan al activar en suscripción y prueba, nunca en perpetua; marcar un plan con y sin propagación y al renovar; dónde se vende el agregado; primer pago proporcional, mensual y tardío en suscripción con sus pagos y revisiones; el tope del vencimiento y renovar primero; el ancla de la perpetua; subir a un plan que la incluye y propagar terminan el agregado sin reembolso; la bajada programada con renovación anticipada y la tarea diaria; quitarla de un plan (confirmación, alertas, renovación anticipada que no la extiende, prueba hasta su fin, fin después de la tolerancia); quitar el agregado; transferir; convertir una prueba; la prueba que cambia de plan; una firma imposible que revierte el pago, la condición y el evento; y que los pagos del agregado no entran en la bonificación |
+| `tests/Integration/ContractDataModelTest.php` | Las restricciones nuevas de la base (casilla del plan, precio, concepto y plazo del pago, historial y alerta) |
+
+### E6-3.3 Reglas comprobadas quitándolas una a la vez
+
+Se quitaron **51 reglas**, todas detectadas:
+
+| Grupo | Reglas |
+| --- | --- |
+| Regla por plan (11) | sin activar; la perpetua conserva el agregado y nunca la tiene por plan; por plan hasta el vencimiento; el tope de la bajada programada (y que no aplica si el plan de destino la incluye); el agregado dentro del vencimiento; nunca se extiende; termina en la bajada y en la conversión; la prueba sigue a su plan; termina pasada la tolerancia; solo las operaciones del contrato |
+| Cobro (7) | tolerancia de 5 días exclusiva; tope del vencimiento; redondeo con la mitad hacia arriba; ancla en el primer pago; un mes en tiempo; el día del corte cubre el periodo completo; días de calendario locales |
+| Servicio (14) | prueba sin agregado; solo activada; no si el plan la incluye (y sí en una perpetua cuyo plan la incluye); no revocada; monto obligatorio; sugerido = cobro calculado; firma al pagar y al quitar; motivo para quitar; quitar exige agregado; evento solo si cambia; ancla solo en perpetua; precio solo del superadministrador |
+| Operaciones (12) | se decide al activar, renovar, convertir (y se quita antes de volverse perpetua), cambiar de plan y en la bajada programada; quitarla exige confirmar; una alerta por licencia; incluirla llega a las existentes, solo si se eligió, y firma; la casilla del plan |
+| Base (6) | concepto con su plazo; pago solo en un pago del agregado; retiro con motivo; estados completos; precio no negativo; casilla sí o no |
+
+### E6-3.4 Resultado
+
+| Comprobación | Resultado |
+| --- | --- |
+| PHPUnit, **PHP 8.3.36** | **599 pruebas, 37 855 aserciones**, todas OK |
+| Playwright completo (cambió el formulario del plan) | OK; datos sintéticos eliminados |
+| `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos |
+| Bases y usuarios `adelpos_license_test_*` | 0 y 0 (se revisa al cerrar cada fase) |

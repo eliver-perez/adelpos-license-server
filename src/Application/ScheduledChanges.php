@@ -24,6 +24,7 @@ final class ScheduledChanges
 		private RevisionPublisher $publisher,
 		private LicenseHistory $history,
 		private Audit $audit,
+		private CloudService $cloud,
 	) {}
 
 	/** Cambio pendiente de la licencia, bloqueado, o null. La licencia ya está bloqueada. */
@@ -176,6 +177,9 @@ final class ScheduledChanges
 			"UPDATE license_scheduled_changes SET state='applied',resolved_at=?,resolved_by=? WHERE change_id=?",
 			[$this->clock->sql(), $actor === null ? null : Uuid::bytes($actor->id), $change['change_id']],
 		);
+		// Con el plan nuevo se decide ADEL POS Cloud: una bajada a un plan que no la incluye la quita aquí, y la
+		// tarea diaria firma la revisión sin la función (contrato §11.5).
+		$this->cloud->decide($license, 'scheduled_change', $actor);
 		$signed = $sign ? $this->publisher->commercialChange($license['license_id'], false) : 0;
 		// El historial lo atribuye a quien programó el cambio; la auditoría, a quien lo aplicó.
 		$this->history->record(

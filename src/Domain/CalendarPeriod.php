@@ -191,6 +191,50 @@ final class CalendarPeriod
 		return self::anchoredIn($timeZone, $index - $months, (int) $local->format('j'), $local->format('H:i:s.u'));
 	}
 
+	/**
+	 * Cortes mensuales con el día y la hora ancla (contrato §11.5): el primer corte cuya fecha local es
+	 * posterior a la fecha local de $instant, y el corte anterior a él (un mes antes, con la regla del día
+	 * ancla). Pagar el mismo día de un corte cae en el periodo que empieza ese día: su corte siguiente es el
+	 * del mes que viene.
+	 *
+	 * @return array{next: \DateTimeImmutable, previous: \DateTimeImmutable}
+	 */
+	public static function cutsAround(
+		\DateTimeImmutable $instant,
+		string $zone,
+		int $anchorDay,
+		string $anchorTime,
+	): array {
+		if ($anchorDay < 1 || $anchorDay > 31) {
+			throw new \InvalidArgumentException('The anchor day must be between 1 and 31.');
+		}
+		$timeZone = self::zone($zone);
+		$date = $instant->setTimezone($timeZone)->format('Y-m-d');
+		$local = $instant->setTimezone($timeZone);
+		// Desde el mes anterior: un corte cuya hora no existe puede caer ya en el mes siguiente.
+		$index = (int) $local->format('Y') * 12 + (int) $local->format('n') - 2;
+		while (
+			self::anchoredIn($timeZone, $index, $anchorDay, $anchorTime)->setTimezone($timeZone)->format('Y-m-d') <=
+			$date
+		) {
+			++$index;
+		}
+		return [
+			'next' => self::anchoredIn($timeZone, $index, $anchorDay, $anchorTime),
+			'previous' => self::anchoredIn($timeZone, $index - 1, $anchorDay, $anchorTime),
+		];
+	}
+
+	/** Días de calendario, en la zona del cliente, de la fecha local de $from a la de $to. */
+	public static function calendarDaysBetween(\DateTimeImmutable $from, \DateTimeImmutable $to, string $zone): int
+	{
+		$timeZone = self::zone($zone);
+		$utc = new \DateTimeZone('UTC');
+		$start = new \DateTimeImmutable($from->setTimezone($timeZone)->format('Y-m-d'), $utc);
+		$end = new \DateTimeImmutable($to->setTimezone($timeZone)->format('Y-m-d'), $utc);
+		return intdiv($end->getTimestamp() - $start->getTimestamp(), 86400);
+	}
+
 	/** Suma días de calendario a la fecha local de $start, a su misma hora local. */
 	public static function addDays(\DateTimeImmutable $start, int $days, string $zone): \DateTimeImmutable
 	{

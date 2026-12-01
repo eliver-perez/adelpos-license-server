@@ -219,6 +219,103 @@ final class ContractDataModelTest extends TestCase
 		}
 	}
 
+	public function testTheAdelPosCloudCatalogPaymentsAndHistoryFollowTheirRules(): void
+	{
+		// Migración 011: «Incluye ADEL POS Cloud» es sí o no; el precio del agregado, vacío o no negativo.
+		$this->assertAssignments(
+			'plans',
+			"plan_id='basico'",
+			[],
+			['includes_cloud=1', 'includes_cloud=0'],
+			['includes_cloud=2'],
+			'plan',
+		);
+		$this->assertAssignments(
+			'products',
+			"product_id='adel_pos'",
+			[],
+			['cloud_addon_price=NULL', 'cloud_addon_price=300.00', 'cloud_addon_price=0'],
+			['cloud_addon_price=-1'],
+			'product',
+		);
+		// Un pago del agregado lleva su concepto y su plazo propios, y nada más los mezcla.
+		$license = Uuid::bytes($this->license('perpetual'));
+		$payment = $this->fixture->owner->one('SELECT payment_id FROM license_payments WHERE license_id=?', [$license]);
+		$this->assertAssignments(
+			'license_payments',
+			'payment_id=?',
+			[$payment['payment_id']],
+			["concept='cloud_addon',term='cloud_addon'"],
+			["concept='cloud_addon',term='monthly'", "concept='issue',term='cloud_addon'", "concept='otro'"],
+			'payment',
+		);
+		// El historial de la función: estados completos, un pago solo en un pago del agregado, y un retiro del
+		// agregado con su motivo y quién lo hizo.
+		$admin = $this->fixture->owner->execute('SELECT id FROM admin_users LIMIT 1')->fetchColumn();
+		$insert = fn(array $values): int => $this->attempt(
+			'INSERT INTO license_cloud_events(event_id,license_id,cause,before_source,before_until,after_source,
+					after_until,after_grace_days,payment_id,admin_id,reason,created_at)
+				VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+			array_values(
+				array_replace(
+					[
+						'event_id' => Uuid::bytes(Uuid::create()),
+						'license_id' => $license,
+						'cause' => 'addon_removal',
+						'before_source' => 'addon',
+						'before_until' => '2026-12-16 06:30:00',
+						'after_source' => null,
+						'after_until' => null,
+						'after_grace_days' => null,
+						'payment_id' => null,
+						'admin_id' => $admin,
+						'reason' => 'Motivo',
+						'created_at' => '2026-11-16 06:30:00',
+					],
+					$values,
+				),
+			),
+		);
+		self::assertSame(0, $insert([]));
+		self::assertSame(
+			0,
+			$insert([
+				'cause' => 'renewal',
+				'before_source' => 'plan',
+				'after_source' => 'plan',
+				'after_until' => '2027-01-16 06:30:00',
+				'after_grace_days' => 5,
+				'reason' => '',
+				'admin_id' => null,
+			]),
+		);
+		foreach (
+			[
+				'otra causa' => ['cause' => 'transfer'],
+				'origen desconocido' => ['before_source' => 'gift'],
+				'origen sin until' => ['before_until' => null],
+				'until sin origen' => ['after_until' => '2026-12-16 06:30:00'],
+				'tolerancia sin origen' => ['after_grace_days' => 5],
+				'pago fuera de un pago del agregado' => ['payment_id' => $payment['payment_id']],
+				'retiro sin motivo' => ['reason' => ''],
+				'retiro sin quién' => ['admin_id' => null],
+				'retiro de algo que no era agregado' => ['before_source' => 'plan'],
+			]
+			as $case => $values
+		) {
+			self::assertSame(3819, $insert($values), $case);
+		}
+		// La alerta nueva.
+		self::assertSame(
+			0,
+			$this->attempt(
+				"INSERT INTO license_alerts(alert_id,license_id,alert_type,attempts,detail_json,created_at,last_seen_at)
+					VALUES (?,?,'cloud_plan_removed',1,'{}',?,?)",
+				[Uuid::bytes(Uuid::create()), $license, '2026-11-16 06:30:00', '2026-11-16 06:30:00'],
+			),
+		);
+	}
+
 	public function testCountsStayBetweenZeroAndNineHundredNinetyNineAndThePlanMustExist(): void
 	{
 		$license = [Uuid::bytes($this->license('subscription'))];

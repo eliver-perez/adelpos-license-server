@@ -19,6 +19,7 @@ final class Payments
 		'conversion' => 'Conversión',
 		'plan_change' => 'Cambio de plan',
 		'maintenance' => 'Mantenimiento',
+		'cloud_addon' => 'ADEL POS Cloud',
 	];
 
 	private const LOCAL = '/\A(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?\z/';
