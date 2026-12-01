@@ -3,7 +3,7 @@ use AdelPos\License\Domain\{LicenseState, LicenseTerms};
 use AdelPos\License\Http\View as V;
 
 // Sección «Resumen» del detalle: condiciones, plan y cupos, fechas, cambio programado, datos comerciales y
-// módulos. Espera las variables de license-detail.php.
+// ADEL POS Cloud. Espera las variables de license-detail.php.
 $scheduled = $license['scheduled'];
 $graceEnd = '';
 if ($activated && $license['license_type'] === 'subscription') {
@@ -21,23 +21,14 @@ $termNotes = [
 	'trial' =>
 		'La prueba no tiene tolerancia. Al vencer se puede cobrar y cerrar lo capturado, pero no tomar pedidos nuevos.',
 ];
-$productFeatures = [];
-foreach ($capabilities as $feature) {
-	if ($feature['product_id'] === $license['product_id']) {
-		$productFeatures[] = $feature;
-	}
-}
+// ADEL POS Cloud, la única función que se firma desde el contrato V1.1.
+$cloudSource = $license['cloud_source'] ?? null;
+$cloudUntil = $cloudSource === null ? '' : V::date($license['cloud_until'], $zone);
 // Lo escrito en los datos comerciales, si el formulario no pasó la validación.
 $administrativeForm = $licenseUrl . '/administrative';
 $referenceValue = V::old('reference', $license['commercial_reference'], $administrativeForm);
 $noteValue = V::old('reason', $license['authorization_note'], $administrativeForm);
 $fieldNames = ['commercial_reference' => 'Referencia comercial', 'authorization_note' => 'Nota de autorización'];
-$enabledFeatures = [];
-foreach ($license['features'] as $current) {
-	if ($current['enabled']) {
-		$enabledFeatures[] = $current['capability_key'];
-	}
-}
 ?>
 <div class="row g-4">
 	<div class="col-xl-6">
@@ -222,39 +213,16 @@ foreach ($license['features'] as $current) {
 	</div>
 	<div class="col-xl-6">
 		<section class="panel form-panel h-100" aria-labelledby="features-title">
-			<h2 id="features-title">Módulos</h2>
-			<?php if ($productFeatures === []): ?>
+			<h2 id="features-title">ADEL POS Cloud</h2>
+			<?php if ($cloudSource === null): ?>
 				<p class="text-secondary mb-0">
-					Este producto no tiene módulos. La licencia firma <code>features: {}</code>, como pide el contrato.
+					No la tiene. La licencia firma <code>features: {}</code> y <code>feature_terms: {}</code>.
 				</p>
 			<?php else: ?>
-				<form method="post" action="<?= V::escape($licenseUrl) ?>/features">
-					<?php V::fields($csrf); ?>
-					<input type="hidden" name="version" value="<?= (int) $license['row_version'] ?>">
-					<fieldset <?= $canChange ? '' : 'disabled' ?>>
-						<legend class="visually-hidden">Módulos habilitados</legend>
-						<div class="feature-grid">
-							<?php foreach ($productFeatures as $feature): ?>
-								<label class="feature-choice">
-									<input
-										class="form-check-input"
-										type="checkbox"
-										name="features[]"
-										value="<?= V::escape($feature['capability_key']) ?>"
-										data-requires="<?= V::escape($feature['requires_keys']) ?>"
-										<?= in_array($feature['capability_key'], $enabledFeatures, true) ? 'checked' : '' ?>
-									>
-									<span><?= V::escape($feature['display_name']) ?></span>
-								</label>
-							<?php endforeach; ?>
-						</div>
-						<?php if ($canChange): ?>
-							<label class="form-label mt-3" for="feature_reason">Motivo del cambio</label>
-							<input class="form-control" name="reason" id="feature_reason" maxlength="500" required>
-							<button class="btn btn-outline-primary mt-3">Guardar módulos</button>
-						<?php endif; ?>
-					</fieldset>
-				</form>
+				<p class="mb-0" data-testid="cloud-state">
+					<?= V::escape($cloudSource === 'plan' ? 'Incluida en el plan' : 'Agregado mensual') ?>,
+					hasta el <?= V::escape($cloudUntil) ?>, con <?= (int) $license['cloud_grace_days'] ?> días de tolerancia.
+				</p>
 			<?php endif; ?>
 		</section>
 	</div>

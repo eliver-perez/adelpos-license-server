@@ -209,7 +209,6 @@ final class HttpApiTest extends TestCase
 			'customer_id' => $customer['id'],
 			'product_id' => 'adel_pos',
 			...MySqlFixture::terms(),
-			'features' => ['prueba_d'],
 			'reason' => 'HTTP flow',
 		]);
 		$device = ['id' => Uuid::create(), 'pair' => sodium_crypto_sign_keypair()];
@@ -222,11 +221,7 @@ final class HttpApiTest extends TestCase
 		);
 		self::assertStringNotContainsString('set-cookie:', $activated['headers']);
 		self::assertStringContainsString('cache-control: no-store', $activated['headers']);
-		$app->licenses->change($actor, Uuid::create(), $license['id'], 'features', [
-			'version' => 1,
-			'features' => ['prueba_b'],
-			'reason' => 'HTTP rights update',
-		]);
+		$this->fixture->toggleCloud($app, $license['id']);
 		$fresh = $this->payload(
 			$this->http(
 				'/v1/activations/refresh',
@@ -234,7 +229,7 @@ final class HttpApiTest extends TestCase
 			),
 		);
 		self::assertSame(2, $fresh['license_revision']);
-		self::assertArrayNotHasKey('prueba_d', $fresh['features']);
+		self::assertSame(['cloud' => true], $fresh['features']);
 		$deactivation = $this->signed('deactivate', $device, '', $payload['activation_id']);
 		$ack = $this->http('/v1/activations/deactivate', Protocol::json($deactivation));
 		self::assertSame(200, $ack['status']);

@@ -240,6 +240,11 @@ final class LicenseService
 		);
 	}
 
+	/**
+	 * Módulos del catálogo heredado que se quieren habilitar. Desde el contrato V1.1 cada función firmada lleva
+	 * sus condiciones, y la única definida es ADEL POS Cloud, que sigue sus propias reglas (§11.5): un módulo ya
+	 * no se puede habilitar. Solo se admite la lista vacía, que deshabilita cualquiera que hubiera quedado.
+	 */
 	private function featureInput(array $input): array
 	{
 		$features = $input['features'] ?? [];
@@ -251,9 +256,13 @@ final class LicenseService
 				throw new Problem('La selección de módulos no es válida.');
 			}
 		}
-		$features = array_values(array_unique($features));
-		sort($features);
-		return $features;
+		if ($features !== []) {
+			throw new Problem(
+				'Una licencia ya no habilita módulos: la única función que firma es ADEL POS Cloud, que se ' .
+					'administra en su propia sección.',
+			);
+		}
+		return [];
 	}
 
 	private function validateFeatures(string $productId, array $features): array

@@ -33,7 +33,8 @@ final class LicenseHistory
 		$license = $this->db->one(
 			'SELECT product_id,license_type,billing_period,trial_duration,updates_months,commercial_status,
 					grace_days,plan_id,plan_name,plan_custom,cash_registers,order_takers,kitchen_displays,
-					period_starts_at,expires_at,updates_until,row_version
+					period_starts_at,expires_at,updates_until,cloud_source,cloud_until,cloud_grace_days,
+					cloud_anchor_day,cloud_anchor_local_time,row_version
 				FROM licenses
 				WHERE license_id=?',
 			[$bytes],

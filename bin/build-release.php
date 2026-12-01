@@ -56,6 +56,7 @@ consoleRun(function (): void {
 			'docs/INTEGRACION_ADEL_POS.md',
 			'contracts/v1/license.schema.json',
 			'contracts/v1/openapi.yaml',
+			'contracts/v1/unlock.schema.json',
 		]
 		as $file
 	) {

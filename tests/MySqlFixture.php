@@ -146,6 +146,57 @@ final class MySqlFixture
 		return new App(new Config(array_replace($this->values, $overrides), false), $this->owner, $clock);
 	}
 
+	/**
+	 * Un cambio de derechos firmado, para las pruebas que lo necesitan: pone o quita ADEL POS Cloud a la licencia
+	 * (por su plan en una suscripción o una prueba, como agregado en una perpetua) y firma una revisión para su
+	 * activación vigente, con el bloqueo y la versión de cualquier operación comercial. Hasta la etapa 5 este papel
+	 * lo cumplían los módulos del catálogo, que desde el contrato V1.1 ya no se firman.
+	 *
+	 * @return int revisiones firmadas
+	 */
+	public function toggleCloud(App $app, string $licenseId): int
+	{
+		return $app->db->transaction(function () use ($app, $licenseId): int {
+			$bytes = \AdelPos\License\Domain\Uuid::bytes($licenseId);
+			$app->db->one('SELECT product_id FROM products WHERE product_id=? FOR SHARE', [self::PRODUCT]);
+			$license = $app->db->one('SELECT * FROM licenses WHERE license_id=? FOR UPDATE', [$bytes]);
+			if ($license['period_starts_at'] === null) {
+				throw new \LogicException('Only an activated license can have ADEL POS Cloud.');
+			}
+			if ($license['cloud_source'] !== null) {
+				$app->db->execute(
+					'UPDATE licenses
+						SET cloud_source=NULL,cloud_until=NULL,cloud_grace_days=NULL,cloud_anchor_day=NULL,
+							cloud_anchor_local_time=NULL,row_version=row_version+1
+						WHERE license_id=?',
+					[$bytes],
+				);
+			} elseif ($license['license_type'] === 'perpetual') {
+				$app->db->execute(
+					"UPDATE licenses
+						SET cloud_source='addon',cloud_until=?,cloud_grace_days=5,cloud_anchor_day=?,
+							cloud_anchor_local_time=?,row_version=row_version+1
+						WHERE license_id=?",
+					[
+						$app->clock->now()->modify('+1 month')->format('Y-m-d H:i:s.u'),
+						(int) $app->clock->now()->format('j'),
+						$app->clock->now()->format('H:i:s.u'),
+						$bytes,
+					],
+				);
+			} else {
+				$app->db->execute(
+					"UPDATE licenses
+						SET cloud_source='plan',cloud_until=expires_at,cloud_grace_days=grace_days,
+							row_version=row_version+1
+						WHERE license_id=?",
+					[$bytes],
+				);
+			}
+			return $app->publisher->commercialChange($bytes, false);
+		});
+	}
+
 	public function signingKeys(?FrozenClock $clock = null): \AdelPos\License\Infrastructure\SigningKeys
 	{
 		return (new App(new Config($this->values, false), $this->owner, $clock))->signingKeys;

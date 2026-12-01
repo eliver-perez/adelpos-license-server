@@ -59,7 +59,6 @@ final class ActivationsTest extends TestCase
 					'customer_id' => $customer['id'],
 					'product_id' => 'adel_pos',
 					...MySqlFixture::terms($type),
-					'features' => ['prueba_b', 'prueba_a', 'prueba_e'],
 					'reason' => 'Protocol test',
 				],
 				$license,
@@ -217,7 +216,7 @@ final class ActivationsTest extends TestCase
 		// 12:00 UTC son las 06:00 en America/Monterrey: seis meses de calendario a la misma hora local.
 		self::assertSame(
 			[
-				'schema_version' => '1.0',
+				'schema_version' => '1.1',
 				'product_id' => 'adel_pos',
 				'environment' => 'test',
 				'license_id' => $this->issued['id'],
@@ -237,8 +236,9 @@ final class ActivationsTest extends TestCase
 				'updates_until' => '2027-03-25T12:00:00.000000Z',
 				'plan' => ['plan_id' => 'elemental', 'name' => 'Plan elemental', 'custom' => false],
 				'limits' => ['cash_registers' => 3, 'order_takers' => 3, 'kitchen_displays' => 3],
-				// Solo los módulos habilitados, como «clave → true».
-				'features' => ['prueba_a' => true, 'prueba_b' => true, 'prueba_e' => true],
+				// Sin funciones: los dos objetos vacíos (contrato §4).
+				'features' => [],
+				'feature_terms' => [],
 			],
 			$payload,
 		);
@@ -268,7 +268,7 @@ final class ActivationsTest extends TestCase
 	public function testSubscriptionTrialAndCustomContentMatchTheContractExactly(): void
 	{
 		$common = [
-			'schema_version' => '1.0',
+			'schema_version' => '1.1',
 			'product_id' => 'adel_pos',
 			'environment' => 'test',
 		];
@@ -300,7 +300,8 @@ final class ActivationsTest extends TestCase
 				'updates_until' => '2026-10-25T12:00:00.000000Z',
 				'plan' => ['plan_id' => 'elemental', 'name' => 'Plan elemental', 'custom' => false],
 				'limits' => ['cash_registers' => 3, 'order_takers' => 3, 'kitchen_displays' => 3],
-				'features' => ['prueba_a' => true, 'prueba_b' => true, 'prueba_e' => true],
+				'features' => [],
+				'feature_terms' => [],
 			],
 			$subscription,
 		);
@@ -327,7 +328,8 @@ final class ActivationsTest extends TestCase
 				'updates_until' => '2026-10-10T12:00:00.000000Z',
 				'plan' => ['plan_id' => 'premium', 'name' => 'Plan premium', 'custom' => false],
 				'limits' => ['cash_registers' => 5, 'order_takers' => 10, 'kitchen_displays' => 5],
-				'features' => ['prueba_a' => true, 'prueba_b' => true, 'prueba_e' => true],
+				'features' => [],
+				'feature_terms' => [],
 			],
 			$trial,
 		);
@@ -363,12 +365,14 @@ final class ActivationsTest extends TestCase
 				'plan' => ['plan_id' => 'basico', 'name' => 'Plan básico', 'custom' => true],
 				'limits' => ['cash_registers' => 2, 'order_takers' => 0, 'kitchen_displays' => 0],
 				'features' => [],
+				'feature_terms' => [],
 			],
 			$custom,
 		);
 		// Sin módulos, «features» sigue siendo un objeto JSON, y los textos van sin secuencias de escape.
 		$json = $this->contentJson($response);
-		self::assertStringEndsWith(',"features":{}}', $json);
+		self::assertStringEndsWith(',"features":{},"feature_terms":{}}', $json);
+		self::assertStringContainsString('"schema_version":"1.1"', $json);
 		self::assertStringContainsString('"licensee_name":"Razón Social de Pruebas, S.A. de C.V."', $json);
 		self::assertStringContainsString('"name":"Plan básico"', $json);
 		self::assertSame(
@@ -377,6 +381,89 @@ final class ActivationsTest extends TestCase
 				'payload_json'
 			],
 		);
+	}
+
+	public function testAdelPosCloudIsSignedWithTheTermsTheLicenseHoldsAndInvalidTermsAreNeverSigned(): void
+	{
+		// Contrato V1.1, §4 y §4.1: «features» y «feature_terms» al final, con las mismas claves, y cada condición
+		// con source, until y grace_days, en ese orden.
+		$this->issued = $this->issue('subscription');
+		$first = $this->activate();
+		$this->fixture->toggleCloud($this->app, $this->issued['id']);
+		$response = $this->app->activations->execute(
+			'refresh',
+			$this->request('refresh', null, $first['activation_id']),
+		);
+		$content = $this->payload($response);
+		self::assertSame([2, ['cloud' => true]], [$content['license_revision'], $content['features']]);
+		self::assertStringEndsWith(
+			',"features":{"cloud":true},"feature_terms":{"cloud":{"source":"plan","until":"' .
+				$content['expires_at'] .
+				'","grace_days":5}}}',
+			$this->contentJson($response),
+		);
+		// Unas condiciones que el contrato no permite (vale después del vencimiento de la suscripción) no se
+		// firman: la operación se revierte por completo.
+		$licenseBytes = Uuid::bytes($this->issued['id']);
+		$this->fixture->owner->execute(
+			'UPDATE licenses SET cloud_until=DATE_ADD(expires_at,INTERVAL 1 MICROSECOND) WHERE license_id=?',
+			[$licenseBytes],
+		);
+		try {
+			$this->app->licenses->change($this->actor, Uuid::create(), $this->issued['id'], 'revoke', [
+				'version' => 2,
+				'reason' => 'No debe firmarse',
+			]);
+			self::fail('Invalid terms were signed');
+		} catch (\UnexpectedValueException $error) {
+			self::assertSame(
+				'El contenido de la licencia no cumple el contrato: feature_terms.cloud.until.',
+				$error->getMessage(),
+			);
+		}
+		$license = $this->app->db->one(
+			'SELECT commercial_status,row_version,revision_counter FROM licenses WHERE license_id=?',
+			[$licenseBytes],
+		);
+		self::assertSame(
+			['issued', 2, 2],
+			[$license['commercial_status'], (int) $license['row_version'], (int) $license['revision_counter']],
+		);
+		self::assertSame(
+			'active',
+			$this->app->db->one('SELECT state FROM activations WHERE license_id=?', [$licenseBytes])['state'],
+		);
+	}
+
+	public function testATrialWhosePlanIncludesAdelPosCloudSignsItWithoutGraceUntilItsEnd(): void
+	{
+		// Contrato §11.5: por plan en una prueba, hasta su vencimiento y con su tolerancia, 0 días.
+		$this->issued = $this->issue('trial');
+		$first = $this->activate();
+		$this->fixture->toggleCloud($this->app, $this->issued['id']);
+		$content = $this->payload(
+			$this->app->activations->execute('refresh', $this->request('refresh', null, $first['activation_id'])),
+		);
+		self::assertSame(
+			['cloud' => ['source' => 'plan', 'until' => $content['expires_at'], 'grace_days' => 0]],
+			$content['feature_terms'],
+		);
+	}
+
+	public function testTheChallengeAnswersWithTheServerTimeAfterItsOtherFields(): void
+	{
+		// Contrato §8.1 (nuevo en 1.1): la hora del servidor al responder, orientativa y sin firma.
+		$this->clock->instant = new \DateTimeImmutable('2026-11-30T18:00:00.123456Z');
+		$response = $this->app->activations->challenge([
+			'action' => 'activate',
+			'product_id' => 'adel_pos',
+			'server_id' => $this->device['id'],
+			'activation_id' => null,
+		]);
+		$body = json_decode($response->body, true);
+		self::assertSame(['challenge_id', 'nonce', 'expires_at', 'server_time'], array_keys($body));
+		self::assertSame('2026-11-30T18:00:00.123456Z', $body['server_time']);
+		self::assertSame('2026-11-30T18:05:00.123456Z', $body['expires_at']);
 	}
 
 	public function testInvalidContentIsNotSignedAndLeavesNoChanges(): void
@@ -410,18 +497,18 @@ final class ActivationsTest extends TestCase
 
 		// Un cambio comercial que no se puede firmar tampoco deja rastro.
 		$break();
-		foreach (['features' => ['features' => ['prueba_d']], 'revoke' => []] as $operation => $data) {
-			try {
-				$this->app->licenses->change(
-					$this->actor,
-					Uuid::create(),
-					$this->issued['id'],
-					$operation,
-					['version' => 1, 'reason' => 'No debe firmarse'] + $data,
-				);
-				self::fail('Invalid content was signed: ' . $operation);
-			} catch (\UnexpectedValueException) {
-			}
+		try {
+			$this->app->licenses->change($this->actor, Uuid::create(), $this->issued['id'], 'revoke', [
+				'version' => 1,
+				'reason' => 'No debe firmarse',
+			]);
+			self::fail('Invalid content was signed: revoke');
+		} catch (\UnexpectedValueException) {
+		}
+		try {
+			$this->fixture->toggleCloud($this->app, $this->issued['id']);
+			self::fail('Invalid content was signed: cloud');
+		} catch (\UnexpectedValueException) {
 		}
 		$license = $this->app->db->one('SELECT * FROM licenses');
 		self::assertSame(1, (int) $license['row_version']);
@@ -735,24 +822,20 @@ final class ActivationsTest extends TestCase
 	public function testAdministrativeRightsAndRevocationPublishAtomically(): void
 	{
 		$first = $this->activate();
-		$this->app->licenses->change($this->actor, Uuid::create(), $this->issued['id'], 'features', [
-			'version' => 1,
-			'features' => ['prueba_b', 'prueba_a'],
-			'reason' => 'First module change',
-		]);
+		// Un cambio de derechos (ADEL POS Cloud como agregado de la perpetua) firma una revisión nueva.
+		self::assertSame(1, $this->fixture->toggleCloud($this->app, $this->issued['id']));
 		$current = $this->payload(
 			$this->app->activations->execute('refresh', $this->request('refresh', null, $first['activation_id'])),
 		);
 		self::assertSame(2, $current['license_revision']);
 		self::assertNull($current['expires_at']);
-		self::assertSame(['prueba_a' => true, 'prueba_b' => true], $current['features']);
-		$this->app->licenses->change($this->actor, Uuid::create(), $this->issued['id'], 'features', [
-			'version' => 2,
-			'features' => ['prueba_b'],
-			'reason' => 'Module change',
-		]);
+		self::assertSame(['cloud' => true], $current['features']);
+		self::assertSame(
+			['cloud' => ['source' => 'addon', 'until' => '2026-10-25T12:00:00.000000Z', 'grace_days' => 5]],
+			$current['feature_terms'],
+		);
 		$this->app->licenses->change($this->actor, Uuid::create(), $this->issued['id'], 'revoke', [
-			'version' => 3,
+			'version' => 2,
 			'reason' => 'Commercial revocation',
 		]);
 		$revoked = $this->payload(
@@ -760,8 +843,10 @@ final class ActivationsTest extends TestCase
 		);
 		self::assertSame('revoked', $revoked['license_status']);
 		self::assertSame('revoked', $revoked['status_reason']);
-		self::assertSame(4, $revoked['license_revision']);
-		self::assertSame(['prueba_b' => true], $revoked['features']);
+		self::assertSame(3, $revoked['license_revision']);
+		// La revisión de cierre conserva la función y sus condiciones, tal como estaban.
+		self::assertSame($current['features'], $revoked['features']);
+		self::assertSame($current['feature_terms'], $revoked['feature_terms']);
 		self::assertSame('revoked', $this->app->db->one('SELECT state FROM activations')['state']);
 		self::assertSame(
 			403,
@@ -827,24 +912,13 @@ final class ActivationsTest extends TestCase
 		rename($path, $path . '.unavailable');
 		try {
 			try {
-				$this->app->licenses->change($this->actor, Uuid::create(), $this->issued['id'], 'features', [
-					'version' => 1,
-					'features' => ['prueba_d'],
-					'reason' => 'Must roll back',
-				]);
+				$this->fixture->toggleCloud($this->app, $this->issued['id']);
 				self::fail('Unsigned change accepted');
 			} catch (\RuntimeException $e) {
 				self::assertSame('License signing material unavailable.', $e->getMessage());
 			}
-			$license = $this->app->read->license($this->issued['id']);
-			self::assertSame(1, (int) $license['row_version']);
-			self::assertSame(
-				['prueba_a', 'prueba_b', 'prueba_e'],
-				array_column(
-					array_filter($license['features'], fn($feature) => (bool) $feature['enabled']),
-					'capability_key',
-				),
-			);
+			$license = $this->app->db->one('SELECT row_version,cloud_source FROM licenses');
+			self::assertSame([1, null], [(int) $license['row_version'], $license['cloud_source']]);
 			self::assertSame(1, (int) $this->app->db->execute('SELECT COUNT(*) FROM license_revisions')->fetchColumn());
 		} finally {
 			rename($path . '.unavailable', $path);
@@ -902,11 +976,7 @@ final class ActivationsTest extends TestCase
 		);
 		$keys->generate('random-test-b', 'license');
 		$keys->activate('random-test-b', 'Trust distributed in isolated test');
-		$this->app->licenses->change($this->actor, Uuid::create(), $this->issued['id'], 'features', [
-			'version' => 1,
-			'features' => ['prueba_d'],
-			'reason' => 'New rights with new signer',
-		]);
+		$this->fixture->toggleCloud($this->app, $this->issued['id']);
 		$this->payload(
 			$this->app->activations->execute('refresh', $this->request('refresh', null, $first['activation_id'])),
 		);
@@ -1005,14 +1075,10 @@ final class ActivationsTest extends TestCase
 		self::assertSame($second->body, $this->app->activations->execute('activate', $retry)->body);
 
 		// Si los derechos cambiaron, recibe la revisión vigente, no la primera.
-		$this->app->licenses->change($this->actor, Uuid::create(), $this->issued['id'], 'features', [
-			'version' => 1,
-			'features' => ['prueba_d'],
-			'reason' => 'Cambio de módulos',
-		]);
+		$this->fixture->toggleCloud($this->app, $this->issued['id']);
 		$current = $this->payload($this->app->activations->execute('activate', $this->request()));
 		self::assertSame(
-			[2, $payload['activation_id'], ['prueba_d' => true]],
+			[2, $payload['activation_id'], ['cloud' => true]],
 			[$current['license_revision'], $current['activation_id'], $current['features']],
 		);
 
@@ -1182,14 +1248,39 @@ final class ActivationsTest extends TestCase
 		self::assertSame(0, (int) $this->app->db->execute('SELECT revision_counter FROM licenses')->fetchColumn());
 		self::assertNull($this->app->db->one('SELECT consumed_at FROM activation_challenges')['consumed_at']);
 	}
-	public function testSavingUnchangedModulesDoesNotCreateAnotherSignedRevision(): void
+	public function testModulesCanNoLongerBeEnabledAndSavingNoneSignsNothing(): void
 	{
+		// Contrato V1.1: la única función firmada es ADEL POS Cloud, con sus condiciones. Un módulo del catálogo
+		// heredado ya no se habilita; guardar la lista vacía no cambia derechos ni firma.
 		$this->activate();
+		try {
+			$this->app->licenses->change($this->actor, Uuid::create(), $this->issued['id'], 'features', [
+				'version' => 1,
+				'features' => ['prueba_a'],
+				'reason' => 'Habilitar un módulo',
+			]);
+			self::fail('A module was enabled');
+		} catch (Problem $error) {
+			self::assertStringContainsString('la única función que firma es ADEL POS Cloud', $error->getMessage());
+		}
 		$this->app->licenses->change($this->actor, Uuid::create(), $this->issued['id'], 'features', [
 			'version' => 1,
-			'features' => ['prueba_b', 'prueba_a', 'prueba_e'],
+			'features' => [],
 			'reason' => 'Review without a rights change',
 		]);
+		self::assertSame(1, (int) $this->app->db->execute('SELECT COUNT(*) FROM license_revisions')->fetchColumn());
+		// Un módulo habilitado por fuera del panel (datos heredados) no se firma sin condición: no se firma nada.
+		$this->fixture->owner->execute(
+			"INSERT INTO license_features(license_id,product_id,capability_key,enabled)
+				SELECT license_id,product_id,'prueba_a',1 FROM licenses
+				ON DUPLICATE KEY UPDATE enabled=1",
+		);
+		try {
+			$this->fixture->toggleCloud($this->app, $this->issued['id']);
+			self::fail('A module was signed without its terms');
+		} catch (\UnexpectedValueException $error) {
+			self::assertSame('El contenido de la licencia no cumple el contrato: features.', $error->getMessage());
+		}
 		self::assertSame(1, (int) $this->app->db->execute('SELECT COUNT(*) FROM license_revisions')->fetchColumn());
 	}
 	public function testTwoProcessesWithDistinctRequestsCannotOccupyTwoSlots(): void

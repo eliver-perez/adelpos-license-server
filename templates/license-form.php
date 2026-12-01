@@ -20,7 +20,6 @@ $chosenMonths = V::old('updates_months', '6', $form);
 $chosenPeriod = V::old('billing_period', 'monthly', $form);
 $chosenDuration = V::old('trial_duration', '15d', $form);
 $chosenPlan = V::old('plan_id', $plans[0]['plan_id'] ?? '', $form);
-$chosenFeatures = V::oldList('features', [], $form);
 $planLimits = $plans[0] ?? [];
 foreach ($plans as $plan) {
 	if ($plan['plan_id'] === $chosenPlan) {
@@ -208,40 +207,13 @@ $priceAttributes = function (array $plan): string {
 					</div>
 					<div class="section-heading mt-5">
 						<span>04</span>
-						<h2>Módulos autorizados</h2>
+						<h2>ADEL POS Cloud</h2>
 					</div>
-					<?php foreach ($availableProducts as $product): ?>
-						<div
-							class="feature-grid"
-							data-product="<?= V::escape($product['product_id']) ?>"
-							<?= $product['product_id'] !== $selectedProduct ? 'hidden' : '' ?>
-						>
-							<?php foreach ($capabilities as $feature): ?>
-								<?php
-								if ($feature['product_id'] !== $product['product_id']) {
-									continue;
-								}
-								?>
-								<label class="feature-choice">
-									<input
-										class="form-check-input"
-										type="checkbox"
-										name="features[]"
-										value="<?= V::escape($feature['capability_key']) ?>"
-										data-requires="<?= V::escape($feature['requires_keys']) ?>"
-										<?= $product['product_id'] !== $selectedProduct ? 'disabled' : '' ?>
-										<?= in_array($feature['capability_key'], $chosenFeatures, true) ? 'checked' : '' ?>
-									>
-									<span>
-										<?= V::escape($feature['display_name']) ?>
-										<?php if ($feature['requires_keys']): ?>
-											<small>Requiere <?= V::escape($feature['requires_keys']) ?></small>
-										<?php endif; ?>
-									</span>
-								</label>
-							<?php endforeach; ?>
-						</div>
-					<?php endforeach; ?>
+					<p class="text-secondary">
+						Se decide con el plan al activar la licencia: una suscripción o una prueba la tiene si su plan la
+						incluye. Una suscripción cuyo plan no la incluye, o una perpetua, puede tenerla después como
+						agregado mensual, desde el detalle de la licencia.
+					</p>
 					<div class="section-heading mt-5">
 						<span>05</span>
 						<h2>Pago de alta</h2>

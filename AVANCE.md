@@ -3806,3 +3806,54 @@ Una regla que agregué y quité por redundante: no volver a marcar las casillas 
 | Playwright completo (el panel cambió por 1.4) | OK: panel, pantallas, ciclo comercial, transferencias, sin internet y dispositivos de confianza; 48 capturas; datos sintéticos eliminados |
 | `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos (294 archivos) |
 | Bases y usuarios `adelpos_license_test_*` | 0 y 0 |
+
+---
+
+## Etapa 6 · Fase 2 — Contenido firmado 1.1 y verificador
+
+Fecha: 2026-11-30. Estado: **cerrada**.
+
+### E6-2.1 Qué cambió
+
+| Pieza | Cambio |
+| --- | --- |
+| Firma (2.1) | `LicenseContent`: `schema_version: "1.1"` y el campo 22, `feature_terms`, siempre presente. Antes de firmar valida las claves iguales en `features` y `feature_terms`, los valores `true`, y cada condición con exactamente `source`, `until` (seis decimales) y `grace_days`, con los valores del §11.5 según el tipo. `RevisionPublisher` firma `cloud` con las condiciones guardadas en la licencia; sin función, `"features": {}` y `"feature_terms": {}`; las revisiones de cierre conservan lo que había |
+| Datos | Migración `010_funciones_de_la_licencia.sql`: el estado de ADEL POS Cloud en `licenses`, con su restricción `chk_license_cloud` |
+| Módulos | Ya no se habilitan (contrato V1.1: la única función es `cloud`); el panel muestra una nota de ADEL POS Cloud en su lugar (DECISIONS, sección 20, Fase 2, n.º 2) |
+| Esquemas (2.2) | `license.schema.json` admite `"1.0"` (sin `feature_terms`) y `"1.1"` (con `feature_terms` obligatorio). `unlock.schema.json` nuevo, con el contenido de §9.3 |
+| Verificador Go (2.2) | Acepta 1.0 y 1.1; `EvaluateFeature` aplica las cuatro condiciones del §4.1 (un problema dentro de `feature_terms` deja inactiva la función sin rechazar la licencia; `features.cloud` distinto de `true` la rechaza); `VerifyUnlock` (§9.3, `typ` cruzado en los dos sentidos); ejecuta todos los casos |
+| Casos de prueba | Los nuevos de §13 (generados con `generate-fixtures.php` y comprobados con `--check`): 8 licencias con funciones, 6 que solo evalúa el cliente, 6 negativos de funciones, 34 evaluaciones de funciones, compatibilidad con `v1.0.0`, desbloqueos (1 válido y 23 casos), el reintento `409 REQUEST_CONFLICT` y 25 cobros de ADEL POS Cloud con su resultado esperado. Los de la 1.0, sin cambios |
+| Compatibilidad (2.3) | `tests/Unit/LegacyVerifierCompatibilityTest.php`: extrae `contracts/v1/verify/` de la etiqueta `v1.0.0` con `git archive` y lo corre con Go sin red contra las licencias 1.1. **Las acepta todas** (14: con y sin `cloud`, y las que solo evalúa el cliente); solo rechaza, igual que el verificador 1.1, `cloud` con un valor distinto de `true` y un desbloqueo presentado como licencia. No hubo que detenerse |
+| OpenAPI | `server_time` en el desafío (y en el servidor, adelantado de la Fase 5), el patrón de `license_key`, la regla del 409 y los dos esquemas |
+| Paquete | Incluye `unlock.schema.json` |
+
+Los archivos del contrato los preparó un agente en una copia aislada, a partir del contrato y sin el código del servidor; yo los integré y los concilié con el servidor (DECISIONS, sección 20, Fase 2, n.º 5). Sus decisiones no escritas en el contrato están en las consultas del cierre.
+
+### E6-2.2 Pruebas
+
+| Archivo | Qué comprueba |
+| --- | --- |
+| `tests/Unit/LicenseContentTest.php` | El contenido 1.1 con y sin `cloud` en cada caso del §11.5 y en un cierre; 36 casos inválidos nuevos (cada regla de `feature_terms` y del §11.5), y cuáles puede expresar el esquema |
+| `tests/Unit/ContractFilesTest.php` | 7 pruebas nuevas del agente (archivos, grupos, `--check`, verificador, patrón de `license_key` contra `ActivationCode::normalize`); las licencias 1.0 cumplen el esquema y el servidor ya no las firma; las 1.1 las firma idénticas |
+| `tests/Unit/LegacyVerifierCompatibilityTest.php` | La compatibilidad con el verificador `v1.0.0` |
+| `tests/Integration/ActivationsTest.php` | Firma con las condiciones guardadas y su orden exacto; una prueba con tolerancia 0; condiciones inválidas que no se firman y revierten todo; el cierre que conserva la función; módulos rechazados y un módulo de datos anteriores que impide firmar; `server_time` del desafío |
+| `tests/Integration/ContractDataModelTest.php` | La restricción `chk_license_cloud`: 39 asignaciones aceptadas o rechazadas en los tres tipos |
+| Pruebas adaptadas | Las que usaban módulos como «cambio de derechos firmado» usan `MySqlFixture::toggleCloud`; `InitialSchemaTest` con la migración 010 |
+
+### E6-2.3 Reglas comprobadas quitándolas una a la vez
+
+Servidor (24, todas detectadas): la versión 1.1; `feature_terms` como objeto; solo `cloud`; las mismas claves en los dos objetos; los campos exactos de la condición; `source`; `until`; `features.cloud` igual a `true`; perpetua por plan; prueba como agregado; la tolerancia según el origen; `until` no posterior a `expires_at`; la firma de la condición guardada y de su tolerancia; la firma de `cloud` cuando hay estado; el rechazo de módulos; `server_time`; y las cinco condiciones de la restricción de la base. Dos comprobaciones no se detectaban porque eran redundantes (el rango 0 a 30 y el entero de `grace_days`, que la regla de tolerancia del §11.5 ya exige con su valor exacto): se quitaron. Una regla no tenía prueba (`"cloud": false`): se agregó.
+
+Verificador Go (38, todas detectadas, por el agente): ver el detalle en DECISIONS, sección 20, Fase 2, n.º 5, y las consultas del cierre.
+
+### E6-2.4 Resultado
+
+| Comprobación | Resultado |
+| --- | --- |
+| PHPUnit, **PHP 8.3.36** | **572 pruebas, 37 642 aserciones**, todas OK |
+| `generate-fixtures.php --check` | Sin cambios en los de la 1.0; los de la 1.1, comprobados |
+| Verificador Go 1.25.5 | OK en todos los grupos, los de la 1.0 y los de la 1.1 |
+| Verificador de `v1.0.0` | Acepta las 14 licencias 1.1 |
+| Playwright completo (el panel cambió: sin casillas de módulos) | OK; 48 capturas. La expectativa del resumen pasó de «Módulos» a «ADEL POS Cloud» |
+| `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos |
+| Bases y usuarios `adelpos_license_test_*` | 0 y 0 |

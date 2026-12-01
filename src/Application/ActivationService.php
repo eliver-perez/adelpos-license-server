@@ -40,7 +40,14 @@ final class ActivationService
 				$expires,
 			],
 		);
-		return ApiResponse::data(['challenge_id' => $id, 'nonce' => $nonce, 'expires_at' => Protocol::utc($expires)]);
+		// server_time (contrato §8.1, nuevo en 1.1) es solo orientativo: no va firmado, y AD-EL POS nunca lo usa
+		// como hora confiable.
+		return ApiResponse::data([
+			'challenge_id' => $id,
+			'nonce' => $nonce,
+			'expires_at' => Protocol::utc($expires),
+			'server_time' => Protocol::utc($this->clock->sql()),
+		]);
 	}
 
 	public function execute(string $action, array $input): ApiResponse

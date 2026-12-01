@@ -183,6 +183,42 @@ final class ContractDataModelTest extends TestCase
 		);
 	}
 
+	public function testTheAdelPosCloudStateIsCompleteOrAbsentAndFitsTheLicenseType(): void
+	{
+		// Migración 010 (contrato V1.1, §4.1 y §11.5): origen, vigencia y tolerancia van juntos; el ancla solo en el
+		// agregado; una perpetua nunca la tiene por plan y una prueba nunca como agregado.
+		$plan = "cloud_source='plan',cloud_until='2026-12-16 06:30:00',cloud_grace_days=5";
+		$addon = "cloud_source='addon',cloud_until='2026-12-16 06:30:00',cloud_grace_days=5";
+		$anchor = ",cloud_anchor_day=16,cloud_anchor_local_time='00:30:00.000000'";
+		$common = [
+			'cloud_source=NULL',
+			"cloud_source='gift',cloud_until='2026-12-16 06:30:00',cloud_grace_days=5",
+			"cloud_source='plan',cloud_until=NULL,cloud_grace_days=5",
+			"cloud_source='plan',cloud_until='2026-12-16 06:30:00',cloud_grace_days=NULL",
+			"cloud_source='plan',cloud_until='2026-12-16 06:30:00',cloud_grace_days=31",
+			"cloud_until='2026-12-16 06:30:00'",
+			'cloud_grace_days=5',
+			$plan . $anchor,
+			$addon . ',cloud_anchor_day=16',
+			$addon . ",cloud_anchor_local_time='00:30:00.000000'",
+			$addon . ",cloud_anchor_day=32,cloud_anchor_local_time='00:30:00.000000'",
+		];
+		$cases = [
+			'perpetual' => [[$addon, $addon . $anchor], [$plan, ...$common]],
+			'subscription' => [[$plan, $addon, 'cloud_source=NULL'], $common],
+			'trial' => [
+				[$plan, "cloud_source='plan',cloud_until='2026-12-01 06:30:00',cloud_grace_days=0"],
+				[$addon, ...$common],
+			],
+		];
+		foreach ($cases as $type => [$accepted, $rejected]) {
+			$id = Uuid::bytes($this->license($type));
+			// cloud_source=NULL solo, sin vaciar las demás, ya es válido cuando todas estaban vacías.
+			$rejected = array_values(array_filter($rejected, fn(string $value) => $value !== 'cloud_source=NULL'));
+			$this->assertAssignments('licenses', 'license_id=?', [$id], $accepted, $rejected, $type);
+		}
+	}
+
 	public function testCountsStayBetweenZeroAndNineHundredNinetyNineAndThePlanMustExist(): void
 	{
 		$license = [Uuid::bytes($this->license('subscription'))];

@@ -3,12 +3,27 @@ declare(strict_types=1);
 namespace AdelPos\License\Domain;
 
 /**
- * Contenido de la licencia firmada (contrato V1.0, sección 4): sus campos, su orden y las
+ * Contenido de la licencia firmada (contrato V1.1, secciones 4 y 4.1): sus campos, su orden y las
  * reglas que debe cumplir. Nada se firma sin pasar antes por assertValid().
  */
 final class LicenseContent
 {
-	public const SCHEMA_VERSION = '1.0';
+	public const SCHEMA_VERSION = '1.1';
+
+	/**
+	 * Funciones que este servidor firma. En V1.1 la única definida es «cloud» (ADEL POS Cloud). El servidor
+	 * nunca firma una función sin su condición ni una condición sin su función.
+	 */
+	public const FEATURES = ['cloud'];
+
+	/** Origen de una función: la incluye el plan o es un agregado mensual pagado aparte (§4.1). */
+	public const FEATURE_SOURCES = ['plan', 'addon'];
+
+	/** Campos exactos de cada condición de «feature_terms», en el orden en que se firman. */
+	public const FEATURE_TERMS = ['source', 'until', 'grace_days'];
+
+	/** Tolerancia del agregado mensual de ADEL POS Cloud, en días (contrato §11.5). */
+	public const ADDON_GRACE_DAYS = 5;
 
 	/** El contrato fija el producto: este servidor no firma licencias de otro. */
 	public const PRODUCT_ID = 'adel_pos';
@@ -43,6 +58,7 @@ final class LicenseContent
 		'plan',
 		'limits',
 		'features',
+		'feature_terms',
 	];
 
 	private const UUID = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/';
@@ -115,10 +131,48 @@ final class LicenseContent
 			self::check(is_int($value) && $value >= 0 && $value <= LicenseTerms::MAX_LIMIT, 'limits.' . $name);
 		}
 
-		// «features» siempre es un objeto JSON, aunque esté vacío: nunca una lista.
+		// «features» y «feature_terms» siempre son objetos JSON, aunque estén vacíos: nunca listas.
 		self::check($content['features'] instanceof \stdClass, 'features');
-		foreach (get_object_vars($content['features']) as $key => $enabled) {
+		self::check($content['feature_terms'] instanceof \stdClass, 'feature_terms');
+		$features = get_object_vars($content['features']);
+		$terms = get_object_vars($content['feature_terms']);
+		foreach ($features as $key => $enabled) {
 			self::check(self::matches(self::KEY, (string) $key) && $enabled === true, 'features');
+			self::check(in_array((string) $key, self::FEATURES, true), 'features');
+		}
+		// Las mismas claves en los dos objetos, ni una más ni una menos.
+		$featureKeys = array_map('strval', array_keys($features));
+		$termKeys = array_map('strval', array_keys($terms));
+		sort($featureKeys);
+		sort($termKeys);
+		self::check($featureKeys === $termKeys, 'feature_terms');
+		foreach ($terms as $key => $condition) {
+			self::assertFeatureTerms($content, (string) $key, $condition);
+		}
+	}
+
+	/**
+	 * La condición de «cloud» en «feature_terms» (§4.1): exactamente source, until y grace_days, con los valores
+	 * que el servidor firma según el tipo de licencia (§11.5): una perpetua nunca la tiene por plan y una prueba
+	 * nunca como agregado; por plan, la tolerancia es la de la licencia (5 en suscripción, 0 en prueba) y como
+	 * agregado, 5, así que siempre queda entre 0 y 30; y, salvo en una perpetua, nunca vale después del
+	 * vencimiento de la licencia. Es la única función que este servidor firma (las demás claves ya se
+	 * rechazaron).
+	 */
+	private static function assertFeatureTerms(array $content, string $key, mixed $condition): void
+	{
+		$field = 'feature_terms.' . $key;
+		self::check(is_array($condition) && array_keys($condition) === self::FEATURE_TERMS, $field);
+		self::check(in_array($condition['source'], self::FEATURE_SOURCES, true), $field . '.source');
+		self::check(self::instant($condition['until']), $field . '.until');
+		$type = $content['license_type'];
+		$source = $condition['source'];
+		self::check(!($type === 'perpetual' && $source === 'plan'), $field . '.source');
+		self::check(!($type === 'trial' && $source === 'addon'), $field . '.source');
+		$grace = $source === 'plan' ? $content['grace_days'] : self::ADDON_GRACE_DAYS;
+		self::check($condition['grace_days'] === $grace, $field . '.grace_days');
+		if ($type !== 'perpetual') {
+			self::check($condition['until'] <= $content['expires_at'], $field . '.until');
 		}
 	}
 

@@ -7,12 +7,13 @@ use Opis\JsonSchema\Validator;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * Comprueba datos contra los archivos formales del contrato: contracts/v1/license.schema.json
- * y contracts/v1/openapi.yaml. Solo se usa en pruebas; el servidor valida con su propio código.
+ * Comprueba datos contra los archivos formales del contrato: contracts/v1/license.schema.json,
+ * contracts/v1/unlock.schema.json y contracts/v1/openapi.yaml. Solo se usa en pruebas; el servidor
+ * valida con su propio código.
  */
 final class ContractSchemas
 {
-	/** Identificador base con el que se resuelven las referencias entre los dos archivos. */
+	/** Identificador base con el que se resuelven las referencias entre los archivos. */
 	private const BASE = 'https://licensing.sicrat.com/contracts/v1/';
 
 	private static ?Validator $validator = null;
@@ -44,6 +45,12 @@ final class ContractSchemas
 	public static function licenseErrors(string $contentJson): ?string
 	{
 		return self::errors(self::BASE . 'license.schema.json', $contentJson);
+	}
+
+	/** Contenido de un desbloqueo de hora contra unlock.schema.json. Devuelve null si cumple, o el motivo. */
+	public static function unlockErrors(string $json): ?string
+	{
+		return self::errors(self::BASE . 'unlock.schema.json', $json);
 	}
 
 	/** Un JSON contra un esquema de «components.schemas» del OpenAPI. */
@@ -122,6 +129,10 @@ final class ContractSchemas
 			$resolver->registerRaw(
 				file_get_contents(self::directory() . '/license.schema.json'),
 				self::BASE . 'license.schema.json',
+			);
+			$resolver->registerRaw(
+				file_get_contents(self::directory() . '/unlock.schema.json'),
+				self::BASE . 'unlock.schema.json',
 			);
 			$resolver->registerRaw(self::openapiJson(), self::BASE . 'openapi.json');
 		}

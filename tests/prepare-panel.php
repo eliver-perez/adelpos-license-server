@@ -28,7 +28,6 @@ foreach (['Restaurante del Norte', 'Cocina Regional', 'Café Central'] as $index
 		'customer_id' => $customer['id'],
 		'product_id' => 'adel_pos',
 		...AdelPos\License\Tests\MySqlFixture::terms($types[$index]),
-		'features' => ['prueba_b', 'prueba_c', 'prueba_d'],
 		'reason' => 'Datos sintéticos para verificar el panel',
 		'reference' => 'TEST-PANEL',
 	]);

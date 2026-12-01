@@ -5,7 +5,7 @@ namespace AdelPos\License\Application;
 use AdelPos\License\Domain\{Capabilities, LicenseContent, LicenseTerms, Protocol, Uuid};
 use AdelPos\License\Infrastructure\{Clock, Database, SigningKeys};
 
-/** Firma las revisiones de una licencia con el contenido exacto del contrato V1.0 (sección 4). */
+/** Firma las revisiones de una licencia con el contenido exacto del contrato V1.1 (secciones 4 y 4.1). */
 final class RevisionPublisher
 {
 	public function __construct(private Database $db, private Clock $clock, private SigningKeys $keys) {}
@@ -142,8 +142,32 @@ final class RevisionPublisher
 				'custom' => (bool) $license['plan_custom'],
 			],
 			'limits' => $limits,
-			'features' => (object) $this->features($license),
+			...$this->functions($license),
 		];
+	}
+
+	/**
+	 * «features» y «feature_terms» (contrato §4 y §4.1). La única función de V1.1 es «cloud», con las condiciones
+	 * que la licencia tiene guardadas: las de su plan o las de su agregado. Las revisiones de cierre también las
+	 * firman, tal como estaban. Si la licencia tuviera un módulo del catálogo heredado habilitado, se firmaría
+	 * sin condición y la validación del contenido lo rechaza: el servidor nunca firma una función sin la suya.
+	 *
+	 * @return array{features: \stdClass, feature_terms: \stdClass}
+	 */
+	private function functions(array $license): array
+	{
+		$features = $this->features($license);
+		$terms = [];
+		if ($license['cloud_source'] !== null) {
+			$features['cloud'] = true;
+			$terms['cloud'] = [
+				'source' => $license['cloud_source'],
+				'until' => Protocol::utc($license['cloud_until']),
+				'grace_days' => (int) $license['cloud_grace_days'],
+			];
+		}
+		ksort($features);
+		return ['features' => (object) $features, 'feature_terms' => (object) $terms];
 	}
 
 	/**
@@ -155,7 +179,7 @@ final class RevisionPublisher
 		return $activation['state'] === 'active' ? 'revoked' : $activation['state'];
 	}
 
-	/** Módulos habilitados, como «clave → true». Los que no están habilitados no se firman. */
+	/** Módulos del catálogo heredado habilitados, como «clave → true». AD-EL POS no tiene ninguno. */
 	private function features(array $license): array
 	{
 		$enabled = array_column(

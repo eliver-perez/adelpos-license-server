@@ -41,7 +41,6 @@ final class CommercialDeliveryTest extends TestCase
 			'customer_id' => $customer['id'],
 			'product_id' => 'adel_pos',
 			...MySqlFixture::terms(),
-			'features' => ['prueba_d'],
 		]);
 	}
 
@@ -155,11 +154,7 @@ final class CommercialDeliveryTest extends TestCase
 		$app = $this->fixture->app;
 		$offline = $this->offline();
 		for ($i = 1; $i <= 50; ++$i) {
-			$app->licenses->change($this->actor, Uuid::create(), $this->license['id'], 'features', [
-				'version' => $i,
-				'features' => $i % 2 === 0 ? ['prueba_d'] : [],
-				'reason' => 'Revisión sintética',
-			]);
+			$this->fixture->toggleCloud($app, $this->license['id']);
 		}
 		$first = $app->read->license($this->license['id']);
 		$older = $app->read->license($this->license['id'], 2);

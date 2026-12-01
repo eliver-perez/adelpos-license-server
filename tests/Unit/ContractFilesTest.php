@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace AdelPos\License\Tests\Unit;
 
 use AdelPos\License\Domain\{
+	ActivationCode,
 	ApiProblem,
 	CalendarPeriod,
 	Credit,
@@ -33,8 +34,26 @@ final class ContractFilesTest extends TestCase
 	private static function content(string $json): array
 	{
 		$content = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
-		if (is_array($content['features'] ?? null)) {
-			$content['features'] = (object) $content['features'];
+		foreach (['features', 'feature_terms'] as $field) {
+			if (is_array($content[$field] ?? null)) {
+				$content[$field] = (object) $content[$field];
+			}
+		}
+		return $content;
+	}
+
+	/**
+	 * El mismo contenido como lo firmaría hoy el servidor: una licencia 1.0 pasa a «1.1», con «feature_terms» vacío
+	 * si no lo tiene. Sirve para comparar las demás reglas del validador con las de los casos de la 1.0.
+	 */
+	private static function asSignedToday(array $content): array
+	{
+		if (($content['schema_version'] ?? null) !== '1.0') {
+			return $content;
+		}
+		$content['schema_version'] = LicenseContent::SCHEMA_VERSION;
+		if (!array_key_exists('feature_terms', $content)) {
+			$content['feature_terms'] = new \stdClass();
 		}
 		return $content;
 	}
@@ -76,13 +95,31 @@ final class ContractFilesTest extends TestCase
 		[$status, $output] = self::command([PHP_BINARY, 'contracts/v1/generate-fixtures.php', '--check']);
 		self::assertSame(0, $status, $output);
 		self::assertStringStartsWith('Comprobado: 20 licencias, 17 casos negativos, 10 casos de revisión', $output);
+		// Los casos de la V1.1 se agregan sin cambiar los de la 1.0.
+		self::assertStringContainsString(
+			'Comprobado, de la V1.1: 8 licencias con funciones, 6 licencias que solo evalúa el cliente, ' .
+				'6 casos negativos de funciones, 34 evaluaciones de funciones, 14 licencias para el verificador ' .
+				'v1.0.0, 1 desbloqueo válido, 23 casos de desbloqueo, 1 caso de reintento y 25 cobros de ADEL POS Cloud.',
+			$output,
+		);
 		// La carpeta del contrato solo tiene lo que la especificación enumera.
 		$files = array_map('basename', glob(ContractSchemas::directory() . '/*'));
 		sort($files);
 		self::assertSame(
-			['README.md', 'fixtures', 'generate-fixtures.php', 'license.schema.json', 'openapi.yaml', 'verify'],
+			[
+				'README.md',
+				'fixtures',
+				'generate-fixtures.php',
+				'license.schema.json',
+				'openapi.yaml',
+				'unlock.schema.json',
+				'verify',
+			],
 			$files,
 		);
+		$fixtures = array_map('basename', glob(ContractSchemas::directory() . '/fixtures/*'));
+		self::assertSame(['licenses', 'requests', 'unlocks', 'vectors.json'], $fixtures);
+		self::assertSame('1.1', ContractSchemas::vectors()['fixture_version']);
 	}
 
 	public function testEveryFixtureKeyIsRejectedByTheServerInProduction(): void
@@ -133,16 +170,24 @@ final class ContractFilesTest extends TestCase
 			array_column($vectors['licenses'], 'name'),
 		);
 		$installations = array_column($vectors['installations'], 'server_id', 'name');
-		foreach ($vectors['licenses'] as $license) {
+		// Las licencias 1.0 (las de la etapa 5) siguen cumpliendo el esquema y su firma; el servidor ya no las firma:
+		// desde el contrato V1.1 firma «1.1» con «feature_terms». Las 1.1 que firma son las de «feature_licenses».
+		$fields10 = array_values(array_diff(LicenseContent::FIELDS, ['feature_terms']));
+		foreach ([...$vectors['licenses'], ...$vectors['feature_licenses']] as $license) {
 			$name = $license['name'];
+			$current = $license['content']['schema_version'] === LicenseContent::SCHEMA_VERSION;
 			// 0. Va a la instalación que la verifica.
 			self::assertSame($installations[$license['installation']], $license['content']['server_id'], $name);
 			// 1. Cumple el esquema publicado.
 			self::assertNull(ContractSchemas::licenseErrors($license['content_json']), $name);
-			// 2. El validador del servidor también lo acepta, con sus campos en el orden del contrato.
+			// 2. Sus campos van en el orden del contrato. El validador del servidor acepta las 1.1 y rechaza las 1.0.
 			$content = self::content($license['content_json']);
-			self::assertSame(LicenseContent::FIELDS, array_keys($content), $name);
-			self::assertTrue(self::accepts($content), $name);
+			self::assertSame($current ? LicenseContent::FIELDS : $fields10, array_keys($content), $name);
+			// El servidor solo firma «cloud», con su condición: ni los módulos del producto sintético de las licencias
+			// 1.0 ni la función desconocida de «unknown-feature», que existe para comprobar que el cliente la ignora.
+			$unknown = array_diff(array_keys(get_object_vars($content['features'])), LicenseContent::FEATURES);
+			self::assertSame($current && $unknown === [], self::accepts($content), $name);
+			self::assertSame($unknown === [], self::accepts(self::asSignedToday($content)), $name);
 			self::assertSame($keys[$license['kid']]['environment'], $content['environment'], $name);
 			// 3. El servidor, con esa llave, firma exactamente los mismos bytes.
 			$pair = sodium_crypto_sign_seed_keypair(hex2bin($keys[$license['kid']]['seed_hex']));
@@ -262,8 +307,9 @@ final class ContractFilesTest extends TestCase
 			$json = self::contentOf($case['jws']);
 			$schemaValid = ContractSchemas::licenseErrors($json) === null;
 			self::assertSame($case['schema_valid'], $schemaValid, $case['name']);
-			// El validador del servidor coincide con el esquema en todos estos casos.
-			self::assertSame($schemaValid, self::accepts(self::content($json)), $case['name']);
+			// El validador del servidor coincide con el esquema en todos estos casos (con el contenido como lo
+			// firmaría hoy: los casos son de la 1.0).
+			self::assertSame($schemaValid, self::accepts(self::asSignedToday(self::content($json))), $case['name']);
 		}
 	}
 
@@ -273,7 +319,7 @@ final class ContractFilesTest extends TestCase
 		$codeOnly = [];
 		foreach (LicenseContentTest::invalidCases() as $index => $case) {
 			[$base, $changes, $field] = $case;
-			$content = array_replace(LicenseContentTest::$base(), $changes);
+			$content = LicenseContentTest::applyCase($base, $changes);
 			$rejected = ContractSchemas::licenseErrors(Protocol::json($content)) !== null;
 			if ($case[3] ?? true) {
 				self::assertTrue($rejected, 'El esquema acepta el caso ' . $index . ' (' . $field . ')');
@@ -284,20 +330,35 @@ final class ContractFilesTest extends TestCase
 				$codeOnly[] = $field;
 			}
 		}
-		self::assertSame(60, $inSchema);
+		self::assertSame(75, $inSchema);
 		// Fechas cruzadas, calendario real, seis decimales exactos, orden de las claves y la
-		// diferencia entre 7 y 7.0 o entre lista y objeto, que en JSON no existe.
+		// diferencia entre 7 y 7.0 o entre lista y objeto, que en JSON no existe. Desde la V1.1, además: que el
+		// servidor firma «1.1» y solo «cloud», que las claves de «features» y «feature_terms» coinciden, y las
+		// condiciones de ADEL POS Cloud que dependen del tipo de licencia (§11.5).
 		sort($codeOnly);
 		self::assertSame(
 			[
 				'expires_at',
 				'expires_at',
+				'feature_terms',
+				'feature_terms',
+				'feature_terms.cloud',
+				'feature_terms.cloud.grace_days',
+				'feature_terms.cloud.grace_days',
+				'feature_terms.cloud.grace_days',
+				'feature_terms.cloud.source',
+				'feature_terms.cloud.source',
+				'feature_terms.cloud.until',
+				'feature_terms.cloud.until',
+				'feature_terms.cloud.until',
+				'features',
 				'features',
 				'issued_at',
 				'issued_at',
 				'license_revision',
 				'limits',
 				'plan',
+				'schema_version',
 				'updates_until',
 				'updates_until',
 				'updates_until',
@@ -503,6 +564,498 @@ final class ContractFilesTest extends TestCase
 		}
 	}
 
+	/** Firma Ed25519 de un JWS con la llave pública de su «kid». */
+	private static function signedBy(string $jws, string $kid): bool
+	{
+		$keys = array_column(ContractSchemas::vectors()['signing_keys'], 'public_key', 'kid');
+		[$header, $content, $signature] = explode('.', $jws);
+		return sodium_crypto_sign_verify_detached(
+			sodium_base642bin($signature, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING),
+			$header . '.' . $content,
+			sodium_base642bin($keys[$kid], SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING),
+		);
+	}
+
+	/** Contrato V1.1: las licencias con funciones que el servidor puede firmar (secciones 4 y 4.1). */
+	public function testFeatureLicensesFollowTheSchemaTheFieldOrderAndTheirFiles(): void
+	{
+		$vectors = ContractSchemas::vectors();
+		self::assertSame(
+			[
+				'cloud-by-plan',
+				'cloud-addon-subscription',
+				'cloud-addon-perpetual',
+				'without-features',
+				'cloud-in-grace',
+				'cloud-expired',
+				'unknown-feature',
+				'cloud-closing-deactivated',
+			],
+			array_column($vectors['feature_licenses'], 'name'),
+		);
+		$installations = array_column($vectors['installations'], 'server_id', 'name');
+		// Los 21 campos de la 1.0, en su orden, y al final «feature_terms».
+		$schema = json_decode(
+			file_get_contents(ContractSchemas::directory() . '/license.schema.json'),
+			true,
+			512,
+			JSON_THROW_ON_ERROR,
+		);
+		$fields = [...$schema['required'], 'feature_terms'];
+		self::assertCount(22, $fields);
+		$sources = [];
+		foreach ($vectors['feature_licenses'] as $license) {
+			$name = $license['name'];
+			$content = $license['content'];
+			self::assertSame($installations[$license['installation']], $content['server_id'], $name);
+			self::assertSame('1.1', $content['schema_version'], $name);
+			self::assertSame($fields, array_keys($content), $name);
+			self::assertNull(ContractSchemas::licenseErrors($license['content_json']), $name);
+			// Las dos listas tienen las mismas claves, y cada condición, sus tres campos en orden y con seis
+			// decimales, como firma el servidor.
+			self::assertSame(array_keys($content['features']), array_keys($content['feature_terms']), $name);
+			foreach ($content['feature_terms'] as $feature => $term) {
+				self::assertSame(['source', 'until', 'grace_days'], array_keys($term), $name);
+				self::assertMatchesRegularExpression('/\.\d{6}Z\z/', $term['until'], $name);
+				$sources[] = $content['license_type'] . ' ' . $feature . ' ' . $term['source'];
+			}
+			// Encabezado, firma, contenido y archivo .lic, como en las licencias de la 1.0.
+			self::assertSame(
+				'{"alg":"EdDSA","kid":"' . $license['kid'] . '","typ":"adelpos-lic+jws"}',
+				$license['header_json'],
+			);
+			self::assertTrue(self::signedBy($license['jws'], $license['kid']), $name);
+			self::assertSame($license['content_json'], self::contentOf($license['jws']), $name);
+			self::assertSame(hash('sha256', $license['jws']), $license['sha256'], $name);
+			self::assertSame(
+				$license['jws'],
+				file_get_contents(ContractSchemas::directory() . '/fixtures/licenses/' . $name . '.lic'),
+				$name,
+			);
+		}
+		// «cloud» por plan, y por agregado en suscripción y en perpetua.
+		foreach (['subscription cloud plan', 'subscription cloud addon', 'perpetual cloud addon'] as $source) {
+			self::assertContains($source, $sources);
+		}
+		// Sin funciones: los dos objetos vacíos.
+		self::assertStringEndsWith(
+			'"features":{},"feature_terms":{}}',
+			array_column($vectors['feature_licenses'], 'content_json', 'name')['without-features'],
+		);
+	}
+
+	/**
+	 * Contrato V1.1: lo que solo puede encontrar un cliente (el servidor nunca lo firma) y lo que se rechaza
+	 * por completo. El esquema describe lo que firma el servidor, así que coincide con «schema_valid».
+	 */
+	public function testFeatureEdgeAndNegativeLicensesMatchTheSchemaExactlyWhenExpected(): void
+	{
+		$vectors = ContractSchemas::vectors();
+		self::assertSame(
+			[
+				'v1-0-cloud-without-terms',
+				'v1-0-with-feature-terms',
+				'cloud-beyond-license',
+				'cloud-terms-without-feature',
+				'cloud-feature-without-terms',
+				'malformed-terms',
+			],
+			array_column($vectors['feature_edge_licenses'], 'name'),
+		);
+		foreach ($vectors['feature_edge_licenses'] as $license) {
+			$name = $license['name'];
+			self::assertSame(
+				$license['schema_valid'],
+				ContractSchemas::licenseErrors($license['content_json']) === null,
+				$name,
+			);
+			self::assertSame($license['content_json'], self::contentOf($license['jws']), $name);
+			self::assertSame(
+				$license['jws'],
+				file_get_contents(ContractSchemas::directory() . '/fixtures/licenses/' . $name . '.lic'),
+				$name,
+			);
+		}
+		// Un esquema no puede comparar las claves de «features» y de «feature_terms».
+		$valid = array_column($vectors['feature_edge_licenses'], 'schema_valid', 'name');
+		self::assertTrue($valid['cloud-terms-without-feature']);
+		self::assertTrue($valid['cloud-feature-without-terms']);
+
+		$negative = $vectors['feature_negative_licenses'];
+		self::assertSame(
+			[
+				'feature-value-false',
+				'feature-value-text',
+				'v1-1-without-feature-terms',
+				'v1-2-without-feature-terms',
+				'feature-terms-is-a-list',
+				'feature-terms-is-null',
+			],
+			array_column($negative, 'name'),
+		);
+		foreach ($negative as $case) {
+			self::assertSame('invalid_content', $case['expected_error'], $case['name']);
+			$schemaValid = ContractSchemas::licenseErrors(self::contentOf($case['jws'])) === null;
+			self::assertSame($case['schema_valid'], $schemaValid, $case['name']);
+		}
+	}
+
+	/** Contrato V1.1: cada condición de la regla de «función activa» (sección 4.1) decide algún caso. */
+	public function testFeatureCasesCoverEveryConditionOfTheRule(): void
+	{
+		$vectors = ContractSchemas::vectors();
+		$licenses = array_column(
+			[...$vectors['feature_licenses'], ...$vectors['feature_edge_licenses']],
+			'content',
+			'name',
+		);
+		$reasons = [];
+		foreach ($vectors['feature_cases'] as $case) {
+			self::assertArrayHasKey($case['license'], $licenses, $case['name']);
+			self::assertMatchesRegularExpression('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\z/', $case['now']);
+			// Solo «active» (antes de until) y «grace» (en su tolerancia) son una función activa.
+			self::assertSame(
+				in_array($case['expected_reason'], ['active', 'grace'], true),
+				$case['expected_active'],
+				$case['name'],
+			);
+			$reasons[] = $case['expected_reason'];
+		}
+		$reasons = array_values(array_unique($reasons));
+		sort($reasons);
+		self::assertSame(
+			[
+				'active',
+				'expired',
+				'grace',
+				'license_expired',
+				'license_revoked',
+				'malformed_terms',
+				'not_in_features',
+				'without_terms',
+			],
+			$reasons,
+		);
+		// Una «source» que no es texto desactiva la función; un texto desconocido no (decisión de la etapa 6).
+		$malformed = array_filter($vectors['feature_cases'], fn(array $case) => $case['license'] === 'malformed-terms');
+		$byFeature = array_column($malformed, 'expected_reason', 'feature');
+		self::assertSame('malformed_terms', $byFeature['source_numero']);
+		self::assertSame('active', $byFeature['source_otro_texto']);
+		// Cada clave de esa licencia se evalúa, y su «cloud» sana sigue activa.
+		self::assertSame(array_keys($licenses['malformed-terms']['features']), array_keys($byFeature));
+		self::assertSame('active', $byFeature['cloud']);
+	}
+
+	/** Contrato V1.1: el desbloqueo de hora (sección 9.3), su esquema, su archivo y sus casos. */
+	public function testUnlocksFollowTheirSchemaAndTheirFiles(): void
+	{
+		$vectors = ContractSchemas::vectors();
+		$licenses = array_column($vectors['feature_licenses'], 'content', 'name');
+		$installations = array_column($vectors['installations'], null, 'name');
+		self::assertSame(['valid'], array_column($vectors['unlocks'], 'name'));
+		foreach ($vectors['unlocks'] as $unlock) {
+			$content = $unlock['content'];
+			self::assertNull(ContractSchemas::unlockErrors($unlock['content_json']));
+			self::assertSame(
+				[
+					'schema_version',
+					'product_id',
+					'environment',
+					'unlock_id',
+					'license_id',
+					'activation_id',
+					'server_id',
+					'installation_public_key',
+					'issued_at',
+					'expires_at',
+				],
+				array_keys($content),
+			);
+			self::assertSame(
+				'{"alg":"EdDSA","kid":"' . $unlock['kid'] . '","typ":"adelpos-unlock+jws"}',
+				$unlock['header_json'],
+			);
+			self::assertTrue(self::signedBy($unlock['jws'], $unlock['kid']));
+			self::assertSame($unlock['content_json'], self::contentOf($unlock['jws']));
+			self::assertSame(hash('sha256', $unlock['jws']), $unlock['sha256']);
+			self::assertSame(
+				$unlock['jws'],
+				file_get_contents(ContractSchemas::directory() . '/fixtures/unlocks/' . $unlock['name'] . '.unlock'),
+			);
+			// Es para su licencia, su activación y su instalación, y vence 24 horas después de emitirse.
+			$license = $licenses[$unlock['license']];
+			self::assertSame(
+				[$license['license_id'], $license['activation_id'], $license['server_id']],
+				[$content['license_id'], $content['activation_id'], $content['server_id']],
+			);
+			self::assertSame(
+				$installations[$unlock['installation']]['public_key'],
+				$content['installation_public_key'],
+			);
+			self::assertSame(
+				86400,
+				(new \DateTimeImmutable($content['expires_at']))->getTimestamp() -
+					(new \DateTimeImmutable($content['issued_at']))->getTimestamp(),
+			);
+		}
+		$cases = $vectors['unlock_cases'];
+		// Los casos que pide la sección 13 del contrato.
+		foreach (
+			[
+				'valid',
+				'altered-signature',
+				'other-installation',
+				'other-activation',
+				'expired',
+				'local-clock-before-issued-at-minus-10-minutes',
+				'reused-unlock-id',
+				'license-presented-as-unlock',
+				'unlock-presented-as-license',
+			]
+			as $required
+		) {
+			self::assertContains($required, array_column($cases, 'name'));
+		}
+		foreach ($cases as $case) {
+			// El contenido cumple el esquema de lo que dice ser exactamente cuando el caso lo dice.
+			$json = self::contentOf($case['jws']);
+			$errors =
+				$case['presented_as'] === 'license'
+					? ContractSchemas::licenseErrors($json)
+					: ContractSchemas::unlockErrors($json);
+			self::assertSame($case['schema_valid'], $errors === null, $case['name']);
+			// Aceptado, la última hora confiable pasa a ser su «issued_at»; rechazado, no cambia.
+			if ($case['presented_as'] === 'unlock') {
+				self::assertSame(
+					$case['expected'] === 'accepted'
+						? json_decode($json, true)['issued_at']
+						: $case['last_trusted_time'],
+					$case['expected_last_trusted_time'],
+					$case['name'],
+				);
+			}
+		}
+		// El «typ» cruzado se rechaza en los dos sentidos.
+		$byName = array_column($cases, null, 'name');
+		self::assertSame('invalid_header', $byName['license-presented-as-unlock']['expected']);
+		self::assertSame(
+			['license', 'invalid_header'],
+			[
+				$byName['unlock-presented-as-license']['presented_as'],
+				$byName['unlock-presented-as-license']['expected'],
+			],
+		);
+	}
+
+	/** Contrato V1.1, sección 8.7: el mismo «request_id» con otro desafío responde 409 REQUEST_CONFLICT. */
+	public function testRequestConflictIsDocumentedWithValidRequestsAndProofs(): void
+	{
+		$vectors = ContractSchemas::vectors();
+		$installations = array_column($vectors['installations'], null, 'name');
+		self::assertCount(1, $vectors['request_conflicts']);
+		$case = $vectors['request_conflicts'][0];
+		self::assertSame(['/v1/activations', 'activate'], [$case['path'], $case['action']]);
+		$steps = $case['steps'];
+		// Mismo «request_id» con otro desafío; un reintento idéntico; y un «request_id» nuevo para el desafío nuevo.
+		self::assertSame($steps[0]['request']['request_id'], $steps[1]['request']['request_id']);
+		self::assertNotSame($steps[0]['challenge']['challenge_id'], $steps[1]['challenge']['challenge_id']);
+		self::assertSame($steps[0]['request'], $steps[2]['request']);
+		self::assertSame($steps[1]['challenge'], $steps[3]['challenge']);
+		self::assertNotSame($steps[1]['request']['request_id'], $steps[3]['request']['request_id']);
+		self::assertSame([200, 409, 200, 200], array_column($steps, 'expected_status'));
+		self::assertSame([null, null, 0, null], array_column($steps, 'expected_same_response_as_step'));
+		$conflict = $steps[1]['expected_error'];
+		self::assertSame(
+			['REQUEST_CONFLICT', $steps[1]['request']['request_id']],
+			[$conflict['code'], $conflict['request_id']],
+		);
+		// El error esperado cumple el formato del OpenAPI, con cualquier «message».
+		$error = [
+			'error' => [
+				'code' => $conflict['code'],
+				'message' => 'El identificador de la solicitud ya se usó con otro contenido.',
+				'request_id' => $conflict['request_id'],
+				'details' => new \stdClass(),
+			],
+		];
+		self::assertNull(ContractSchemas::componentErrors('Error', json_encode($error, JSON_THROW_ON_ERROR)));
+		$key = sodium_base642bin(
+			$installations[$case['installation']]['public_key'],
+			SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING,
+		);
+		foreach ($steps as $index => $step) {
+			$request = $step['request'];
+			// La respuesta del desafío, con su «server_time», y la petición cumplen el OpenAPI.
+			self::assertNull(
+				ContractSchemas::componentErrors(
+					'ChallengeResponse',
+					json_encode($step['challenge'], JSON_THROW_ON_ERROR),
+				),
+			);
+			self::assertNull(ContractSchemas::requestErrors($case['path'], $step['request_json']), (string) $index);
+			self::assertSame(json_decode($step['request_json'], true), $request);
+			// Las cuatro pruebas de posesión son válidas (sección 8.2).
+			$message = implode("\n", [
+				'ADELPOS-LIC-V1',
+				$case['action'],
+				$step['challenge']['challenge_id'],
+				$step['challenge']['nonce'],
+				$request['product_id'],
+				$request['server_id'],
+				'-',
+			]);
+			self::assertSame($message, $step['proof_message'], (string) $index);
+			self::assertSame($step['challenge']['challenge_id'], $request['challenge_id']);
+			self::assertTrue(
+				sodium_crypto_sign_verify_detached(
+					sodium_base642bin($request['proof'], SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING),
+					$message,
+					$key,
+				),
+				(string) $index,
+			);
+		}
+	}
+
+	/**
+	 * Contrato V1.1, sección 11.5: los cobros de ADEL POS Cloud tienen el formato acordado y sus resultados
+	 * son coherentes con las reglas. Las fechas las comprueba la suite del servidor contra su motor.
+	 */
+	public function testCloudChargesHaveTheAgreedShapeAndConsistentResults(): void
+	{
+		$charges = ContractSchemas::vectors()['cloud_charges'];
+		self::assertCount(25, $charges);
+		$instant = '/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\z/';
+		$localTime = '/\A\d{2}:\d{2}:\d{2}\.\d{6}\z/';
+		$periods = [];
+		$kinds = [];
+		foreach ($charges as $case) {
+			$name = $case['name'];
+			$license = $case['license'];
+			$addon = $case['addon'];
+			$expected = $case['expected'];
+			self::assertSame(
+				['name', 'description', 'time_zone', 'monthly_price', 'license', 'addon', 'paid_at', 'expected'],
+				array_keys($case),
+				$name,
+			);
+			self::assertSame(
+				[
+					'result',
+					'reason',
+					'kind',
+					'prorated',
+					'days_remaining',
+					'days_period',
+					'amount',
+					'covers_from',
+					'until',
+					'anchor_day',
+					'anchor_local_time',
+				],
+				array_keys($expected),
+				$name,
+			);
+			self::assertContains($case['time_zone'], \DateTimeZone::listIdentifiers(), $name);
+			foreach ([$case['paid_at'], $expected['covers_from'], $expected['until']] as $value) {
+				self::assertMatchesRegularExpression($instant, $value, $name);
+			}
+			self::assertMatchesRegularExpression($localTime, $expected['anchor_local_time'], $name);
+			if ($license['license_type'] === 'subscription') {
+				self::assertSame(
+					['license_type', 'expires_at', 'anchor_day', 'anchor_local_time'],
+					array_keys($license),
+				);
+				self::assertMatchesRegularExpression($instant, $license['expires_at'], $name);
+				// En suscripción, los cortes son los de la licencia, y el tope es su «expires_at» (igual se permite).
+				self::assertSame(
+					[$license['anchor_day'], $license['anchor_local_time']],
+					[$expected['anchor_day'], $expected['anchor_local_time']],
+					$name,
+				);
+				self::assertSame(
+					new \DateTimeImmutable($expected['until']) > new \DateTimeImmutable($license['expires_at'])
+						? 'refused'
+						: 'charged',
+					$expected['result'],
+					$name,
+				);
+			} else {
+				// En perpetua: siempre el mes completo y sin tope.
+				self::assertSame(['license_type' => 'perpetual'], $license, $name);
+				self::assertSame(['charged', false], [$expected['result'], $expected['prorated']], $name);
+			}
+			self::assertSame($expected['result'] === 'refused' ? 'exceeds_license_period' : null, $expected['reason']);
+			if ($addon === null) {
+				self::assertSame(['first', $case['paid_at']], [$expected['kind'], $expected['covers_from']], $name);
+			} else {
+				self::assertSame(['until', 'anchor_day', 'anchor_local_time'], array_keys($addon), $name);
+				// Límite = until + 5 × 24 h, exclusivo. En tiempo, desde el until anterior; si no, desde el pago.
+				$limit = (new \DateTimeImmutable($addon['until']))->modify('+120 hours');
+				$inTime = new \DateTimeImmutable($case['paid_at']) < $limit;
+				self::assertSame($inTime ? 'next' : 'late', $expected['kind'], $name);
+				self::assertSame($inTime ? $addon['until'] : $case['paid_at'], $expected['covers_from'], $name);
+			}
+			// Proporcional solo en suscripción, en el primer pago o fuera de tolerancia.
+			self::assertSame(
+				$license['license_type'] === 'subscription' && $expected['kind'] !== 'next',
+				$expected['prorated'],
+				$name,
+			);
+			self::assertSame($expected['prorated'], $expected['days_remaining'] !== null, $name);
+			self::assertSame($expected['prorated'], $expected['days_period'] !== null, $name);
+			// Monto: precio × días_restantes ÷ días_periodo en centavos, con la mitad hacia arriba, o el precio.
+			if ($case['monthly_price'] === null) {
+				self::assertNull($expected['amount'], $name);
+			} else {
+				self::assertMatchesRegularExpression('/\A\d+\.\d{2}\z/', $case['monthly_price'], $name);
+				$price = (int) str_replace('.', '', $case['monthly_price']);
+				$cents = $price;
+				if ($expected['prorated']) {
+					$remaining = $expected['days_remaining'];
+					$period = $expected['days_period'];
+					self::assertTrue($period >= 28 && $period <= 31 && $remaining >= 1 && $remaining <= $period, $name);
+					$cents = intdiv(2 * $price * $remaining + $period, 2 * $period);
+				}
+				self::assertSame(sprintf('%d.%02d', intdiv($cents, 100), $cents % 100), $expected['amount'], $name);
+			}
+			if ($expected['prorated'] && $expected['kind'] === 'first') {
+				$periods[] = $expected['days_period'];
+			}
+			$kinds[] = $license['license_type'] . ' ' . $expected['kind'];
+		}
+		// Lo que pide la sección 13: meses de 28, 29, 30 y 31 días; pagos siguientes en tiempo y fuera de
+		// tolerancia, en los dos tipos; el tope; y, además, cambios de horario y el día ancla 31.
+		$periods = array_values(array_unique($periods));
+		sort($periods);
+		self::assertSame([28, 29, 30, 31], $periods);
+		foreach (
+			[
+				'subscription first',
+				'subscription next',
+				'subscription late',
+				'perpetual first',
+				'perpetual next',
+				'perpetual late',
+			]
+			as $kind
+		) {
+			self::assertContains($kind, $kinds);
+		}
+		$byName = array_column($charges, 'expected', 'name');
+		self::assertSame(
+			[31, 31],
+			[
+				$byName['pago el mismo día del corte, después de su hora']['days_remaining'],
+				$byName['pago el mismo día del corte, después de su hora']['days_period'],
+			],
+		);
+		self::assertSame(1, $byName['pago el día anterior al corte']['days_remaining']);
+		self::assertContains('refused', array_column(array_column($charges, 'expected'), 'result'));
+		self::assertContains('America/New_York', array_column($charges, 'time_zone'));
+		self::assertContains(31, array_column(array_column($charges, 'expected'), 'anchor_day'));
+	}
+
 	public function testOpenApiRoutesAreExactlyTheRoutesOfTheApi(): void
 	{
 		$openapi = ContractSchemas::openapi();
@@ -584,15 +1137,74 @@ final class ContractFilesTest extends TestCase
 		foreach ($openapi['components']['responses'] as $name => $response) {
 			$check($response['content'], 'respuesta ' . $name);
 		}
-		self::assertSame(24, $checked);
-		// El contenido de la licencia del OpenAPI es el esquema publicado.
+		self::assertSame(25, $checked);
+		// Los contenidos firmados del OpenAPI son los esquemas publicados: la licencia, 1.0 y 1.1, y el
+		// desbloqueo de hora.
+		$vectors = ContractSchemas::vectors();
 		self::assertSame('license.schema.json', $openapi['components']['schemas']['LicenseContent']['$ref']);
+		self::assertNull(ContractSchemas::componentErrors('LicenseContent', $vectors['licenses'][0]['content_json']));
 		self::assertNull(
-			ContractSchemas::componentErrors(
-				'LicenseContent',
-				ContractSchemas::vectors()['licenses'][0]['content_json'],
-			),
+			ContractSchemas::componentErrors('LicenseContent', $vectors['feature_licenses'][0]['content_json']),
 		);
+		self::assertSame('unlock.schema.json', $openapi['components']['schemas']['UnlockContent']['$ref']);
+		self::assertNull(ContractSchemas::componentErrors('UnlockContent', $vectors['unlocks'][0]['content_json']));
+		self::assertNotNull(
+			ContractSchemas::componentErrors('UnlockContent', $vectors['feature_licenses'][0]['content_json']),
+		);
+		// El desafío trae «server_time» (sección 8.1).
+		self::assertSame(
+			['challenge_id', 'nonce', 'expires_at', 'server_time'],
+			$openapi['components']['schemas']['ChallengeResponse']['required'],
+		);
+	}
+
+	/**
+	 * El formato de «license_key» que publica el OpenAPI (sección 8.3) acepta y rechaza lo mismo que el
+	 * normalizador del servidor. Un código que no lo cumple recibe 404 LICENSE_NOT_FOUND.
+	 */
+	public function testOpenApiLicenseKeyFormatIsTheFormatOfTheContract(): void
+	{
+		$example = ContractSchemas::openapi()['paths']['/v1/activations']['post']['requestBody']['content'];
+		$request = $example['application/json']['examples']['activar']['value'];
+		$complies = function (string $key) use ($request): bool {
+			$body = json_encode(['license_key' => $key] + $request, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+			return ContractSchemas::requestErrors('/v1/activations', $body) === null;
+		};
+		foreach (
+			[
+				'K7M-9R3X-6TVP-8CHD',
+				'k7m9r3x6tvp8chd',
+				' k7m-9r3x-6tvp-8chd ',
+				'   K7M9R3X6TVP8CHD',
+				'K7m-9R3x-6TvP-8cHd ',
+			]
+			as $key
+		) {
+			self::assertTrue($complies($key), $key);
+			self::assertSame('K7M-9R3X-6TVP-8CHD', ActivationCode::normalize($key), $key);
+		}
+		foreach (
+			[
+				'K7I-9R3X-6TVP-8CHD',
+				'K7L-9R3X-6TVP-8CHD',
+				'K7O-9R3X-6TVP-8CHD',
+				'K70-9R3X-6TVP-8CHD',
+				'K71-9R3X-6TVP-8CHD',
+				'K7M-9R3X6-TVP-8CHD',
+				'K7M9R3X-6TVP-8CHD',
+				'K7M 9R3X 6TVP 8CHD',
+				'K7M-9R3X-6TVP-8CH',
+				'K7M9R3X6TVP8CHDA',
+				'ADELPOS-123456789012345',
+				'Ｋ7M-9R3X-6TVP-8CHD',
+				'',
+				"K7M-9R3X-6TVP-8C\nHD",
+			]
+			as $key
+		) {
+			self::assertFalse($complies($key), $key);
+			self::assertNull(ActivationCode::normalize($key), $key);
+		}
 	}
 
 	public function testGoReferenceVerifierRunsEveryFixtureCase(): void
@@ -611,6 +1223,13 @@ final class ContractFilesTest extends TestCase
 		self::assertStringContainsString(
 			'OK: 20 licencias, 17 casos negativos, 10 casos de revisión, 13 estados temporales, ' .
 				'4 pruebas de posesión y 3 solicitudes .licreq',
+			$output,
+		);
+		// Y todos los casos de la V1.1, salvo los cobros, que no recalcula.
+		self::assertStringContainsString(
+			'OK, de la V1.1: 8 licencias con funciones, 6 licencias que solo evalúa el cliente, ' .
+				'6 casos negativos de funciones, 34 evaluaciones de funciones, 17 casos para el verificador v1.0.0, ' .
+				'1 desbloqueo válido, 23 casos de desbloqueo y 1 caso de reintento.',
 			$output,
 		);
 		// El verificador también pasa sus propias pruebas.

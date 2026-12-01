@@ -58,7 +58,6 @@ final class BackupTest extends TestCase
 				'customer_id' => $customer['id'],
 				'product_id' => 'adel_pos',
 				...MySqlFixture::terms(),
-				'features' => ['prueba_a'],
 				'reason' => 'Recovery fixture',
 			]);
 			$document = $app->documents->generate($actor, Uuid::create(), $license['id'], [

@@ -476,11 +476,7 @@ final class PlanCatalogTest extends TestCase
 		self::assertSame('Plan elemental', Installation::signed($this->app, $license)['plan']['name']);
 		self::assertSame(1, Installation::revisions($this->app, $license));
 		// Otro motivo firma una revisión: el nombre firmado se actualiza.
-		$this->app->licenses->change($this->actor, Uuid::create(), $license, 'features', [
-			'version' => 1,
-			'features' => ['prueba_a'],
-			'reason' => 'Cambio de módulos',
-		]);
+		$this->fixture->toggleCloud($this->app, $license);
 		self::assertSame('Plan elemental 2027', Installation::signed($this->app, $license)['plan']['name']);
 	}
 }

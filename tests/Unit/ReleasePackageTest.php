@@ -30,6 +30,7 @@ final class ReleasePackageTest extends TestCase
 		// Del contrato, solo su forma publicada: el esquema de la licencia y la especificación de la API.
 		'contracts/v1/license.schema.json',
 		'contracts/v1/openapi.yaml',
+		'contracts/v1/unlock.schema.json',
 	];
 	private const PLANTED = [
 		'config/local.php' => "<?php return [];\n",
@@ -96,9 +97,13 @@ final class ReleasePackageTest extends TestCase
 				$entry,
 			);
 		}
-		// Ni archivos de prueba ni llaves de prueba: del contrato van exactamente dos archivos.
+		// Ni archivos de prueba ni llaves de prueba: del contrato van exactamente sus dos esquemas y el OpenAPI.
 		self::assertSame(
-			['adelpos-license/contracts/v1/license.schema.json', 'adelpos-license/contracts/v1/openapi.yaml'],
+			[
+				'adelpos-license/contracts/v1/license.schema.json',
+				'adelpos-license/contracts/v1/openapi.yaml',
+				'adelpos-license/contracts/v1/unlock.schema.json',
+			],
 			array_values(array_filter($entries, fn(string $entry) => str_contains($entry, '/contracts/'))),
 		);
 		foreach (

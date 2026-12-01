@@ -7,14 +7,14 @@ use AdelPos\License\Domain\LicenseContent;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-/** Reglas del contenido firmado (contrato V1.0, sección 4): lo que no las cumple no se firma. */
+/** Reglas del contenido firmado (contrato V1.1, secciones 4 y 4.1): lo que no las cumple no se firma. */
 final class LicenseContentTest extends TestCase
 {
 	/** El ejemplo de la sección 4 del contrato, con identificadores de prueba. */
 	public static function subscription(): array
 	{
 		return [
-			'schema_version' => '1.0',
+			'schema_version' => '1.1',
 			'product_id' => 'adel_pos',
 			'environment' => 'production',
 			'license_id' => '11111111-1111-4111-8111-111111111111',
@@ -35,7 +35,51 @@ final class LicenseContentTest extends TestCase
 			'plan' => ['plan_id' => 'elemental', 'name' => 'Plan elemental', 'custom' => false],
 			'limits' => ['cash_registers' => 3, 'order_takers' => 3, 'kitchen_displays' => 3],
 			'features' => new \stdClass(),
+			'feature_terms' => new \stdClass(),
 		];
+	}
+
+	/** El ejemplo del contrato con ADEL POS Cloud incluida en el plan (§4 y §11.5). */
+	public static function cloudByPlan(): array
+	{
+		return array_replace(self::subscription(), [
+			'features' => (object) ['cloud' => true],
+			'feature_terms' => (object) [
+				'cloud' => ['source' => 'plan', 'until' => '2026-12-16T06:30:00.000000Z', 'grace_days' => 5],
+			],
+		]);
+	}
+
+	/** Una perpetua con el agregado mensual. */
+	public static function perpetualAddon(): array
+	{
+		return array_replace(self::perpetual(), [
+			'features' => (object) ['cloud' => true],
+			'feature_terms' => (object) [
+				'cloud' => ['source' => 'addon', 'until' => '2027-01-03T18:00:00.000000Z', 'grace_days' => 5],
+			],
+		]);
+	}
+
+	/** Una prueba cuyo plan incluye ADEL POS Cloud: sin tolerancia, como la prueba. */
+	public static function trialByPlan(): array
+	{
+		return array_replace(self::trial(), [
+			'features' => (object) ['cloud' => true],
+			'feature_terms' => (object) [
+				'cloud' => ['source' => 'plan', 'until' => '2026-12-01T06:30:00.000000Z', 'grace_days' => 0],
+			],
+		]);
+	}
+
+	/** Una condición de ADEL POS Cloud en una suscripción, con $changes aplicados. */
+	private static function cloudTerms(array $changes, array $base = []): array
+	{
+		$content = $base === [] ? self::cloudByPlan() : $base;
+		$content['feature_terms'] = (object) [
+			'cloud' => array_replace((array) get_object_vars($content['feature_terms'])['cloud'], $changes),
+		];
+		return $content;
 	}
 
 	public static function perpetual(): array
@@ -79,21 +123,44 @@ final class LicenseContentTest extends TestCase
 				array_replace(self::subscription(), ['license_status' => 'revoked', 'status_reason' => $reason]),
 			);
 		}
-		// Entorno de pruebas, licencia personalizada con cupos en los extremos y módulos habilitados.
+		// Entorno de pruebas y licencia personalizada con cupos en los extremos.
 		LicenseContent::assertValid(
 			array_replace(self::subscription(), [
 				'environment' => 'test',
 				'plan' => ['plan_id' => 'basico', 'name' => 'Plan básico', 'custom' => true],
 				'limits' => ['cash_registers' => 0, 'order_takers' => 999, 'kitchen_displays' => 1],
-				'features' => (object) ['modulo_uno' => true, 'ab' => true],
 			]),
+		);
+	}
+
+	public function testAdelPosCloudIsSignedWithItsTermsInEveryCaseOfTheContract(): void
+	{
+		$this->expectNotToPerformAssertions();
+		// Contrato §11.5: por plan en una suscripción (hasta su vencimiento, 5 días) y en una prueba (0 días);
+		// como agregado en una suscripción (un corte que no pasa del vencimiento) y en una perpetua.
+		LicenseContent::assertValid(self::cloudByPlan());
+		LicenseContent::assertValid(self::trialByPlan());
+		LicenseContent::assertValid(self::perpetualAddon());
+		LicenseContent::assertValid(self::cloudTerms(['source' => 'addon', 'until' => '2026-12-01T16:00:00.000000Z']));
+		// Por plan, con el vencimiento que tenía cuando el plan dejó de incluirla (antes del vencimiento actual).
+		LicenseContent::assertValid(self::cloudTerms(['until' => '2026-11-30T06:30:00.000000Z']));
+		// Un cierre conserva la función y sus condiciones.
+		LicenseContent::assertValid(
+			array_replace(self::cloudByPlan(), ['license_status' => 'revoked', 'status_reason' => 'transferred']),
+		);
+		// El agregado vencido se sigue firmando tal como está.
+		LicenseContent::assertValid(
+			self::cloudTerms(['source' => 'addon', 'until' => '2026-10-16T06:30:00.000000Z'], self::perpetualAddon()),
 		);
 	}
 
 	public function testFieldsAreExactlyTheContractOnesInTheContractOrder(): void
 	{
 		self::assertSame(LicenseContent::FIELDS, array_keys(self::subscription()));
-		self::assertCount(21, LicenseContent::FIELDS);
+		// Los 21 campos de la 1.0 y, al final, «feature_terms» (nuevo en 1.1).
+		self::assertCount(22, LicenseContent::FIELDS);
+		self::assertSame('feature_terms', LicenseContent::FIELDS[21]);
+		self::assertSame('1.1', LicenseContent::SCHEMA_VERSION);
 		self::assertSame(LicenseContent::ENVIRONMENTS, Config::LICENSE_ENVIRONMENTS);
 		$content = self::subscription();
 		$missing = $content;
@@ -119,8 +186,10 @@ final class LicenseContentTest extends TestCase
 	public static function invalidCases(): array
 	{
 		return [
-			['subscription', ['schema_version' => '1.1'], 'schema_version'],
-			['subscription', ['schema_version' => 1.0], 'schema_version'],
+			// El servidor firma «1.1»: nunca una 1.0, aunque el esquema publicado la admita.
+			['subscription', ['schema_version' => '1.0'], 'schema_version', false],
+			['subscription', ['schema_version' => '1.2'], 'schema_version'],
+			['subscription', ['schema_version' => 1.1], 'schema_version'],
 			['subscription', ['product_id' => 'producto_prueba'], 'product_id'],
 			['subscription', ['environment' => 'testing'], 'environment'],
 			['subscription', ['environment' => 'development'], 'environment'],
@@ -231,7 +300,105 @@ final class LicenseContentTest extends TestCase
 			['subscription', ['features' => (object) ['modulo_uno' => 1]], 'features'],
 			['subscription', ['features' => (object) ['Modulo' => true]], 'features'],
 			['subscription', ['features' => (object) ['m' => true]], 'features'],
+			// Este servidor solo firma «cloud»: cualquier otra clave, aunque traiga su condición.
+			[
+				'subscription',
+				[
+					'features' => (object) ['modulo_uno' => true],
+					'feature_terms' => (object) [
+						'modulo_uno' => [
+							'source' => 'plan',
+							'until' => '2026-12-16T06:30:00.000000Z',
+							'grace_days' => 5,
+						],
+					],
+				],
+				'features',
+				false,
+			],
+			// El valor de «cloud» en «features» es siempre true, como el de cualquier función.
+			['cloudByPlan', ['features' => (object) ['cloud' => false]], 'features'],
+			['cloudByPlan', ['features' => (object) ['cloud' => 1]], 'features'],
+			// «feature_terms» es un objeto con las mismas claves que «features», ni una más ni una menos.
+			['subscription', ['feature_terms' => []], 'feature_terms'],
+			['subscription', ['feature_terms' => ['cloud' => []]], 'feature_terms'],
+			['cloudByPlan', ['feature_terms' => new \stdClass()], 'feature_terms', false],
+			['cloudByPlan', ['features' => new \stdClass()], 'feature_terms', false],
+			// Cada condición tiene exactamente source, until y grace_days, en ese orden.
+			['cloudByPlan', ['feature_terms' => (object) ['cloud' => 'plan']], 'feature_terms.cloud'],
+			['cloudByPlan', ['feature_terms' => (object) ['cloud' => true]], 'feature_terms.cloud'],
+			[
+				'cloudByPlan',
+				[
+					'feature_terms' => (object) [
+						'cloud' => ['source' => 'plan', 'until' => '2026-12-16T06:30:00.000000Z'],
+					],
+				],
+				'feature_terms.cloud',
+			],
+			[
+				'cloudByPlan',
+				[
+					'feature_terms' => (object) [
+						'cloud' => [
+							'source' => 'plan',
+							'until' => '2026-12-16T06:30:00.000000Z',
+							'grace_days' => 5,
+							'extra' => 1,
+						],
+					],
+				],
+				'feature_terms.cloud',
+			],
+			[
+				'cloudByPlan',
+				[
+					'feature_terms' => (object) [
+						'cloud' => ['until' => '2026-12-16T06:30:00.000000Z', 'source' => 'plan', 'grace_days' => 5],
+					],
+				],
+				'feature_terms.cloud',
+				false,
+			],
+			['cloudByPlan', self::termsChange(['source' => 'gift']), 'feature_terms.cloud.source'],
+			['cloudByPlan', self::termsChange(['source' => null]), 'feature_terms.cloud.source'],
+			['cloudByPlan', self::termsChange(['until' => null]), 'feature_terms.cloud.until'],
+			['cloudByPlan', self::termsChange(['until' => '2026-12-16T06:30:00Z']), 'feature_terms.cloud.until', false],
+			['cloudByPlan', self::termsChange(['until' => '2026-12-16 06:30:00.000000']), 'feature_terms.cloud.until'],
+			['cloudByPlan', self::termsChange(['grace_days' => 31]), 'feature_terms.cloud.grace_days'],
+			['cloudByPlan', self::termsChange(['grace_days' => -1]), 'feature_terms.cloud.grace_days'],
+			['cloudByPlan', self::termsChange(['grace_days' => '5']), 'feature_terms.cloud.grace_days'],
+			// Lo que el servidor firma según el tipo de licencia (§11.5).
+			['perpetualAddon', self::termsChange(['source' => 'plan']), 'feature_terms.cloud.source', false],
+			['trialByPlan', self::termsChange(['source' => 'addon']), 'feature_terms.cloud.source', false],
+			['cloudByPlan', self::termsChange(['grace_days' => 0]), 'feature_terms.cloud.grace_days', false],
+			['trialByPlan', self::termsChange(['grace_days' => 5]), 'feature_terms.cloud.grace_days', false],
+			[
+				'cloudByPlan',
+				self::termsChange(['source' => 'addon', 'grace_days' => 3]),
+				'feature_terms.cloud.grace_days',
+				false,
+			],
+			// Fuera de una perpetua, nunca después del vencimiento de la licencia.
+			[
+				'cloudByPlan',
+				self::termsChange(['until' => '2026-12-16T06:30:00.000001Z']),
+				'feature_terms.cloud.until',
+				false,
+			],
+			[
+				'trialByPlan',
+				self::termsChange(['until' => '2026-12-02T06:30:00.000000Z', 'grace_days' => 0]),
+				'feature_terms.cloud.until',
+				false,
+			],
 		];
+	}
+
+	/** Cambios de la condición de «cloud», partiendo de la del caso. */
+	private static function termsChange(array $changes): array
+	{
+		return ['__terms' => $changes];
 	}
 
 	/** @return iterable<string, array{0: string, 1: string, 2: array<string, mixed>, 3: string}> */
@@ -250,7 +417,7 @@ final class LicenseContentTest extends TestCase
 		array $changes,
 		string $field,
 	): void {
-		$content = array_replace(self::$base(), $changes);
+		$content = self::applyCase($base, $changes);
 		try {
 			LicenseContent::assertValid($content);
 			self::fail('Accepted invalid content: ' . $label);
@@ -260,6 +427,15 @@ final class LicenseContentTest extends TestCase
 				$error->getMessage(),
 			);
 		}
+	}
+
+	/** El contenido de un caso: el de su tipo con los cambios, o con su condición de «cloud» cambiada. */
+	public static function applyCase(string $base, array $changes): array
+	{
+		if (isset($changes['__terms'])) {
+			return self::cloudTerms($changes['__terms'], self::$base());
+		}
+		return array_replace(self::$base(), $changes);
 	}
 
 	public function testTheErrorNeverRepeatsTheValue(): void

@@ -29,6 +29,7 @@ final class InitialSchemaTest extends TestCase
 		'007_cambios_programados.sql',
 		'008_transferencias_y_alertas.sql',
 		'009_indice_de_cobros.sql',
+		'010_funciones_de_la_licencia.sql',
 	];
 	private \PDO $server;
 	private string $dsn;

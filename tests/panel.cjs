@@ -190,11 +190,9 @@ const future = (days) => new Date(Date.now() + days * 86400000).toISOString().sl
 
 		await page.goto('/admin/licenses/new');
 		await page.locator('#customer_id').selectOption(customerId);
-		// The initial schema also seeds adel_pos (no modules); the module checks use the synthetic product.
 		await page.locator('#product_id').selectOption('adel_pos');
-		await page.locator('[value="prueba_e"]').check();
-		assert.equal(await page.locator('[value="prueba_a"]').isChecked(), true);
-		assert.equal(await page.locator('[value="prueba_c"]').isChecked(), false);
+		// Contrato V1.1: la licencia ya no habilita módulos; ADEL POS Cloud se decide con el plan o como agregado.
+		assert.equal(await page.locator('[name="features[]"]').count(), 0);
 		assert.equal(await page.locator('#reason').getAttribute('required'), null);
 		// A perpetual license is the default: only its own field is enabled, with 6 months of updates.
 		assert.equal(await page.locator('#updates_months').inputValue(), '6');

@@ -54,7 +54,6 @@ final class AdministrationTest extends TestCase
 			'customer_id' => $this->customer(),
 			'product_id' => 'adel_pos',
 			...MySqlFixture::terms($type),
-			'features' => ['prueba_b', 'prueba_c', 'prueba_a', 'prueba_e'],
 			'reason' => 'Compra de prueba',
 			'reference' => 'TEST-001',
 		];
@@ -519,11 +518,13 @@ final class AdministrationTest extends TestCase
 	{
 		$app = $this->fixture->app;
 		$input = $this->issueInput();
-		$input['features'] = ['prueba_e'];
+		// Contrato V1.1: un módulo del catálogo heredado ya no se habilita (la única función es ADEL POS Cloud).
+		$input['features'] = ['prueba_a'];
 		try {
 			$app->licenses->issue($this->actor, Uuid::create(), $input);
 			self::fail('Invalid rights accepted');
-		} catch (Problem) {
+		} catch (Problem $error) {
+			self::assertStringContainsString('ADEL POS Cloud', $error->getMessage());
 		}
 		self::assertSame(0, (int) $app->db->execute('SELECT COUNT(*) FROM licenses')->fetchColumn());
 		self::assertSame(0, (int) $app->db->execute('SELECT COUNT(*) FROM license_credentials')->fetchColumn());
@@ -671,7 +672,7 @@ final class AdministrationTest extends TestCase
 	{
 		$app = $this->fixture->app;
 		$issued = $app->licenses->issue($this->actor, Uuid::create(), $this->issueInput('subscription'));
-		$input = ['version' => 1, 'features' => ['prueba_b'], 'reason' => 'Concurrent change', 'reference' => 'RACE'];
+		$input = ['version' => 1, 'features' => [], 'reason' => 'Concurrent change', 'reference' => 'RACE'];
 		$file = tempnam(sys_get_temp_dir(), 'adelpos-license-race-');
 		chmod($file, 0600);
 		file_put_contents(
@@ -741,13 +742,6 @@ final class AdministrationTest extends TestCase
 			$license = $app->read->license($issued['id']);
 			self::assertCount(2, $license['history']);
 			self::assertSame(2, (int) $license['row_version']);
-			self::assertSame(
-				['prueba_b'],
-				array_column(
-					array_filter($license['features'], fn($feature) => (bool) $feature['enabled']),
-					'capability_key',
-				),
-			);
 		} finally {
 			if ($this->fixture->owner->pdo->inTransaction()) {
 				$this->fixture->owner->pdo->rollBack();

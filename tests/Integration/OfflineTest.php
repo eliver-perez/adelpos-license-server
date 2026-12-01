@@ -53,7 +53,6 @@ final class OfflineTest extends TestCase
 			'customer_id' => $customer['id'],
 			'product_id' => 'adel_pos',
 			...MySqlFixture::terms($type),
-			'features' => ['prueba_a', 'prueba_e'],
 			'reason' => 'Offline tests',
 		]);
 	}
@@ -410,13 +409,9 @@ final class OfflineTest extends TestCase
 		self::assertSame($active, $renewed);
 		self::assertSame(1, $this->rowCount('license_revisions'));
 		// Si los derechos cambiaron después, otra solicitud recibe la revisión nueva.
-		$this->app->licenses->change($this->actor, Uuid::create(), $this->license['id'], 'features', [
-			'version' => 1,
-			'features' => ['prueba_d'],
-			'reason' => 'Cambio de módulos',
-		]);
+		$this->fixture->toggleCloud($this->app, $this->license['id']);
 		$current = $this->payload($this->approve($this->import($this->envelope('renew', $active)), ['version' => 2]));
-		self::assertSame([2, ['prueba_d' => true]], [$current['license_revision'], $current['features']]);
+		self::assertSame([2, ['cloud' => true]], [$current['license_revision'], $current['features']]);
 		self::assertSame(2, $this->rowCount('license_revisions'));
 	}
 
@@ -942,9 +937,8 @@ final class OfflineTest extends TestCase
 	{
 		$id = $this->import($this->envelope());
 		$stale = $this->input();
-		$this->app->licenses->change($this->actor, Uuid::create(), $this->license['id'], 'features', [
+		$this->app->licenses->change($this->actor, Uuid::create(), $this->license['id'], 'reissue', [
 			'version' => 1,
-			'features' => ['prueba_d'],
 			'reason' => 'Commercial change',
 		]);
 		try {

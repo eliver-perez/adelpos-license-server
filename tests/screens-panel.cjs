@@ -114,7 +114,10 @@ module.exports = async function screensPanel({ page, screenshot }) {
 		['Renovar', 'Cambiar de plan', 'Descargar .lic vigente', 'Constancias', 'Código', 'Revocar'],
 	);
 	const sections = {
-		summary: ['Resumen', /Condiciones[\s\S]*Plan y cupos[\s\S]*Fechas[\s\S]*Datos comerciales[\s\S]*Módulos/],
+		summary: [
+			'Resumen',
+			/Condiciones[\s\S]*Plan y cupos[\s\S]*Fechas[\s\S]*Datos comerciales[\s\S]*ADEL POS Cloud/,
+		],
 		payments: ['Pagos', /Alta[\s\S]*\$0\.00 MXN/],
 		computers: ['Computadoras y transferencias', /Computadora activa[\s\S]*Historial de computadoras[\s\S]*Activa/],
 		revisions: ['Revisiones firmadas', /Activa[\s\S]*Descargar \.lic/],
