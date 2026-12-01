@@ -3,17 +3,20 @@ declare(strict_types=1);
 namespace AdelPos\License\Infrastructure;
 
 use AdelPos\License\{App, Config};
-use AdelPos\License\Domain\Problem;
+use AdelPos\License\Application\ActivationService;
+use AdelPos\License\Domain\{ApiResponse, LicenseContent, Problem};
 
 /**
  * Verificación de un despliegue (bin/verify-deployment.php; etapa 5, Fase 7). Comprueba, **sin modificar nada**,
  * lo que deja instalado DEPLOY_UBUNTU_24_04.md: PHP y sus extensiones; los permisos de la configuración, las
  * llaves, el código y los respaldos; la cuenta de la aplicación en MySQL con sus permisos exactos; las
- * migraciones; la llave de firma activa; la tarea diaria; y la respuesta HTTPS del dominio.
+ * migraciones; la llave de firma activa; la versión que se firma y la hora del servidor en el desafío (etapa 6,
+ * Fase 7); la tarea diaria; y la respuesta HTTPS del dominio.
  *
  * Cada resultado es OK, Advertencia o Error, con qué hacer. Las peticiones al sitio no escriben en la base: no
  * se abre el panel (crearía una sesión), y la API se prueba con un tipo de contenido inválido, que se rechaza
- * antes de contar intentos.
+ * antes de contar intentos. Por lo mismo, no se pide un desafío real (crearía una fila en activation_challenges
+ * y contaría un intento): se revisa la respuesta que arma el código instalado.
  */
 final class DeploymentCheck
 {
@@ -23,6 +26,12 @@ final class DeploymentCheck
 
 	public const EXTENSIONS = ['sodium', 'pdo_mysql', 'mbstring', 'xmlwriter', 'dom', 'iconv', 'gd'];
 	public const TIMER = 'adelpos-license-maintenance';
+	/** Versión del contenido que firma esta versión del servidor (contrato V1.1, §4). */
+	public const SIGNED_VERSION = '1.1';
+	/** Primera migración de la 1.1: el instante en que se aplicó es el de la actualización desde la 1.0. */
+	public const UPDATE_MIGRATION = '010_funciones_de_la_licencia.sql';
+	/** Campos exactos de la respuesta del desafío (contrato §8.1), con server_time desde la 1.1. */
+	public const CHALLENGE_FIELDS = ['challenge_id', 'nonce', 'expires_at', 'server_time'];
 	/** La tarea corre cada día: más de 36 horas sin correr es una advertencia. */
 	private const TIMER_HOURS = 36;
 	/** Días antes del vencimiento del certificado en que se advierte (Certbot renueva a los 30). */
@@ -47,6 +56,7 @@ final class DeploymentCheck
 		$this->php();
 		$this->permissions();
 		$this->database();
+		$this->challenge();
 		$this->timer();
 		$this->https();
 		return $this->results;
@@ -283,6 +293,7 @@ final class DeploymentCheck
 		}
 		$this->migrations($app);
 		$this->signing($app);
+		$this->signedVersion($app);
 	}
 
 	private function migrations(App $app): void
@@ -359,6 +370,155 @@ final class DeploymentCheck
 			'Llave de firma activa',
 			'«' . ($kid['active_kid'] ?? '') . '», del entorno «' . $environment . '».',
 		);
+	}
+
+	/**
+	 * La versión que firma el código instalado y la de la última revisión firmada. No firma nada: lee
+	 * LicenseContent::SCHEMA_VERSION y la tabla de revisiones. Dos revisiones con el mismo instante salen, en la
+	 * práctica, de una misma operación (el cierre y la revisión nueva de una transferencia), y por lo tanto del
+	 * mismo código: no hace falta desempatarlas.
+	 */
+	private function signedVersion(App $app): void
+	{
+		$latest = $app->db->one(
+			"SELECT issued_at, JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.schema_version')) AS version
+				FROM license_revisions
+				ORDER BY issued_at DESC
+				LIMIT 1",
+		);
+		// applied_at solo tiene valor cuando la migración se completó (Migrator).
+		$update = $app->db->one('SELECT applied_at FROM schema_migrations WHERE name=?', [self::UPDATE_MIGRATION]);
+		$result = self::signedVersionResult(LicenseContent::SCHEMA_VERSION, $latest, $update['applied_at'] ?? null);
+		$this->add(
+			'signed_version',
+			$result['status'],
+			'Versión de la licencia firmada',
+			$result['detail'],
+			$result['fix'],
+		);
+	}
+
+	/**
+	 * Resultado de «Versión de la licencia firmada», sin efectos.
+	 *
+	 * - El código instalado debe firmar SIGNED_VERSION.
+	 * - Una revisión anterior a la actualización puede ser de la 1.0: sigue siendo válida (contrato §4).
+	 * - Si la última revisión es de otra versión y se firmó después de la actualización, la firmó otro código: lo
+	 *   más probable, PHP-FPM sin recargar. Es una advertencia, porque desaparece con la siguiente firma.
+	 *
+	 * @param ?array{issued_at: string, version: ?string} $latest la última revisión firmada, o null si no hay
+	 * @param ?string $updatedAt cuándo se aplicó UPDATE_MIGRATION, o null si todavía no se aplicó
+	 * @return array{status: string, detail: string, fix: string}
+	 */
+	public static function signedVersionResult(string $installed, ?array $latest, ?string $updatedAt): array
+	{
+		if ($installed !== self::SIGNED_VERSION) {
+			return [
+				'status' => self::ERROR,
+				'detail' => 'El código instalado firma «' . $installed . '», no «' . self::SIGNED_VERSION . '».',
+				'fix' => 'El clon no está en la etiqueta de esta versión: revisa git describe --tags (paso 14).',
+			];
+		}
+		$code = 'El código instalado firma «' . $installed . '» (contrato §4)';
+		if ($latest === null) {
+			return ['status' => self::OK, 'detail' => $code . '. Todavía no hay revisiones firmadas.', 'fix' => ''];
+		}
+		$version = $latest['version'] ?? '?';
+		$signed = self::minute($latest['issued_at']);
+		if ($version === $installed) {
+			return [
+				'status' => self::OK,
+				'detail' => sprintf('%s, igual que la última revisión firmada (%s).', $code, $signed),
+				'fix' => '',
+			];
+		}
+		if ($updatedAt === null || strcmp($latest['issued_at'], $updatedAt) < 0) {
+			$before =
+				$updatedAt === null ? '' : sprintf(', de antes de la actualización (%s)', self::minute($updatedAt));
+			return [
+				'status' => self::OK,
+				'detail' => sprintf(
+					'%s. La última revisión firmada (%s) es «%s»%s: sigue siendo válida, y la próxima firma será «%s».',
+					$code,
+					$signed,
+					$version,
+					$before,
+					$installed,
+				),
+				'fix' => '',
+			];
+		}
+		return [
+			'status' => self::WARNING,
+			'detail' => sprintf(
+				'La última revisión firmada (%s) es «%s», posterior a la actualización (%s): la firmó un código ' .
+					'distinto del instalado.',
+				$signed,
+				$version,
+				self::minute($updatedAt),
+			),
+			'fix' =>
+				'Lo más probable es que PHP-FPM siguiera con la versión anterior: sudo systemctl reload php8.3-fpm ' .
+				'(paso 14). La advertencia desaparece con la siguiente firma.',
+		];
+	}
+
+	/**
+	 * La respuesta del desafío que arma el código instalado. Un desafío real crearía una fila en
+	 * activation_challenges y contaría un intento, así que se arma solo la respuesta, con valores de ejemplo.
+	 */
+	private function challenge(): void
+	{
+		$response = ActivationService::challengeResponse(
+			'00000000-0000-4000-8000-000000000000',
+			str_repeat('A', 43),
+			'2026-11-30 18:05:00.123456',
+			'2026-11-30 18:00:00.123456',
+		);
+		$result = self::challengeResult($response, '2026-11-30T18:00:00.123456Z');
+		$this->add(
+			'challenge',
+			$result['status'],
+			'Hora del servidor en el desafío',
+			$result['detail'],
+			$result['fix'],
+		);
+	}
+
+	/**
+	 * Resultado de «Hora del servidor en el desafío», sin efectos: la respuesta trae exactamente los campos del
+	 * contrato (§8.1) y server_time es la hora con la que se armó.
+	 *
+	 * @return array{status: string, detail: string, fix: string}
+	 */
+	public static function challengeResult(ApiResponse $response, string $serverTime): array
+	{
+		$body = json_decode($response->body, true);
+		$valid =
+			$response->status === 200 &&
+			is_array($body) &&
+			array_keys($body) === self::CHALLENGE_FIELDS &&
+			$body['server_time'] === $serverTime;
+		if ($valid) {
+			return [
+				'status' => self::OK,
+				'detail' =>
+					'El código instalado responde server_time (contrato §8.1). Se comprobó sin pedir un desafío ' .
+					'real, que crearía una fila.',
+				'fix' => '',
+			];
+		}
+		return [
+			'status' => self::ERROR,
+			'detail' => 'El código instalado no responde server_time en el desafío (contrato §8.1).',
+			'fix' => 'El clon no está en la etiqueta de esta versión: revisa git describe --tags (paso 14).',
+		];
+	}
+
+	/** Un instante de la base (UTC) hasta el minuto, para leerlo: «2026-11-30 18:00 UTC». */
+	private static function minute(string $instant): string
+	{
+		return substr($instant, 0, 16) . ' UTC';
 	}
 
 	private function timer(): void

@@ -742,7 +742,7 @@ sudo rm /srv/adelpos-license/shared/maintenance.flag
 sudo env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php php8.3 bin/verify-deployment.php
 ```
 
-**Debes ver:** `preflight` correcto y, en `verify-deployment`, una línea **OK** por comprobación (PHP y extensiones, permisos, base y permisos de la cuenta, migraciones, llave de firma, tarea diaria, certificado, redirección, cabeceras, archivos ocultos y API). Cada **Advertencia** o **Error** dice qué hacer. El comando no modifica nada y termina con código 1 si hay algún error. La última línea es el resumen, por ejemplo `Resumen: 20 OK, 0 advertencias y 0 errores. No se modificó nada.`
+**Debes ver:** `preflight` correcto y, en `verify-deployment`, una línea **OK** por comprobación (PHP y extensiones, permisos, base y permisos de la cuenta, migraciones, llave de firma, versión de la licencia firmada, hora del servidor en el desafío, tarea diaria, certificado, redirección, cabeceras, archivos ocultos y API). Cada **Advertencia** o **Error** dice qué hacer. El comando no modifica nada y termina con código 1 si hay algún error. La última línea es el resumen, por ejemplo `Resumen: 22 OK, 0 advertencias y 0 errores. No se modificó nada.`
 
 - Corre con `sudo`: sin él no puede leer la configuración ni revisar la carpeta de respaldos.
 - Comprueba que el sitio firme en el entorno `test`; para otro entorno, `--license-environment=production`. Las demás opciones están en `--help`.
@@ -759,42 +759,303 @@ Después, en tu navegador:
 
 ## 14. Actualizar a una versión nueva
 
-Una actualización cambia a otra **etiqueta**. Anota la actual antes de empezar: `sudo git -C /srv/adelpos-license/app describe --tags`.
+Una actualización cambia el clon a otra **etiqueta**, sin cambiar de ruta: el código sigue en `/srv/adelpos-license/app` y la configuración, las llaves y los respaldos en `/srv/adelpos-license/shared` y `/srv/adelpos-license/backup`. Esta sección es el paso concreto de **`v1.0.0` a `v1.1.0`**. Para una versión posterior, el orden es el mismo; cambian la etiqueta, la lista de migraciones y los archivos de `deploy/` que haya que reinstalar.
+
+**Qué trae la 1.1.0.** El contrato V1.1: las licencias nuevas se firman con `schema_version: "1.1"`, con ADEL POS Cloud (`cloud`) y sus condiciones (`feature_terms`); el desbloqueo de hora (`.unlock`); `server_time` en el desafío; la corrección G-1 (`409 REQUEST_CONFLICT`); y las correcciones del primer despliegue. Las licencias ya instaladas siguen valiendo, y una versión de AD-EL POS que solo conoce la 1.0 acepta las nuevas (contrato, Anexo B).
+
+**Mientras dura**, el aviso de mantenimiento hace que el panel y la API respondan 503 (la API, con el JSON del contrato). Las licencias ya instaladas siguen funcionando sin internet: AD-EL POS trata `TEMPORARY_UNAVAILABLE` como una falla temporal.
+
+Pega uno por uno los comandos marcados con `# Pide contraseña` (nota del paso 5). Corre `sudo -v` antes de pegar un bloque de varios comandos.
+
+### 14.1 Subir la etiqueta
+
+En **tu computadora** (no en el VPS), dentro de la carpeta del repositorio, como en el paso 1.2:
+
+```sh
+git push origin main
+git push origin v1.1.0
+git ls-remote --tags origin
+```
+
+**Debes ver:** una línea que termina en `refs/tags/v1.1.0` (y, si la etiqueta es anotada, otra en `refs/tags/v1.1.0^{}`).
+
+**Si falla:** ver «Si falla» del paso 1.2.
+
+### 14.2 Versión actual y aviso de mantenimiento
+
+En el VPS:
+
+```sh
+sudo git -C /srv/adelpos-license/app describe --tags
+sudo touch /srv/adelpos-license/shared/maintenance.flag
+curl -s -o /dev/null -w '%{http_code}\n' https://licensing.sicrat.com/login
+```
+
+**Debes ver:** `v1.0.0` (anótala: es la versión a la que se vuelve si algo falla) y `503`.
+
+**Si falla:** si `curl` no da `503`, el sitio no ve el aviso: no sigas y revisa que el archivo exista (`ls -l /srv/adelpos-license/shared/maintenance.flag`).
+
+### 14.3 Respaldo previo
+
+Detén la tarea diaria para que no corra a la mitad, y ejecútala a mano: hace un respaldo de la base, la configuración y las llaves **antes de cambiar nada**.
+
+```sh
+sudo systemctl stop adelpos-license-maintenance.timer
+sudo systemctl start adelpos-license-maintenance.service
+sudo systemctl status adelpos-license-maintenance.service --no-pager
+sudo ls -lt /srv/adelpos-license/backup/archives | head -4
+```
+
+**Debes ver:** el servicio con `status=0/SUCCESS` y, arriba de la lista, tres archivos de hace un momento con el mismo nombre, por ejemplo `20261130T190000Z.adelposbackup`, `20261130T190000Z.receipt.json` y `20261130T190000Z.anchor.json`. **Anota ese nombre** (en esta sección, `FECHA`): es el respaldo de antes de actualizar, el que se restaura si hay que volver atrás. Cópialo fuera del VPS como en el paso 12.2.
+
+**Si falla:** **no sigas sin este respaldo.** `sudo journalctl -u adelpos-license-maintenance.service --no-pager` dice por qué (paso 11, «Si falla»). Para dejarlo para otro día, quita el aviso y vuelve a arrancar la tarea: `sudo rm /srv/adelpos-license/shared/maintenance.flag` y `sudo systemctl start adelpos-license-maintenance.timer`.
+
+### 14.4 Ninguna licencia con módulos
+
+Desde la 1.1, el servidor solo firma la función `cloud`, siempre con su condición (contrato §4.1). Un módulo del catálogo habilitado en una licencia ya no se puede firmar: esa licencia no podría recibir ninguna revisión nueva (ni renovar, ni transferir, ni cerrar). AD-EL POS nunca ha usado módulos, así que no debe haber ninguno. Se comprueba **antes de migrar** y con el aviso puesto, para que nadie habilite uno en medio:
+
+```sh
+sudo mysql -e "SELECT COUNT(*) FROM adelpos_license.license_features WHERE enabled=1;"
+```
+
+**Debes ver:** una tabla con `0`.
+
+**Si da más de 0: no actualices.** Quitar un módulo cambia los derechos firmados de una licencia y es una decisión tuya, no de esta guía. Mira cuáles son, quita el aviso, vuelve a arrancar la tarea diaria (como en «Si falla» del paso 14.3) y decide antes de intentarlo otra vez:
+
+```sh
+sudo mysql -e "SELECT BIN_TO_UUID(license_id) AS licencia, capability_key AS modulo FROM adelpos_license.license_features WHERE enabled=1;"
+```
+
+En la versión 1.0.0 se ven en el detalle de cada licencia, en «Módulos autorizados».
+
+### 14.5 Traer la etiqueta y cambiar de versión
+
+```sh
+sudo git -C /srv/adelpos-license/app fetch --tags
+sudo git -C /srv/adelpos-license/app tag -l v1.1.0
+sudo git -C /srv/adelpos-license/app status --short
+sudo git -C /srv/adelpos-license/app checkout --detach v1.1.0
+sudo git -C /srv/adelpos-license/app describe --tags
+```
+
+**Debes ver:** `v1.1.0` después de `tag -l`; **nada** después de `status --short` (el clon no tiene cambios locales); y otra vez `v1.1.0` después de `describe --tags`.
+
+**Si falla:**
+
+- `tag -l` no imprime nada, o el cambio de etiqueta dice `fatal: git checkout: --detach does not take a path argument 'v1.1.0'`: **la etiqueta no está en el clon** (paso 3.2). Súbela desde tu computadora (paso 14.1) y repite `fetch --tags`.
+- `status --short` imprime archivos: alguien cambió el código dentro del VPS. No sigas ni los descartes sin revisarlos (`sudo git -C /srv/adelpos-license/app diff`).
+
+### 14.6 Dependencias
+
+```sh
+cd /srv/adelpos-license/app
+sudo env COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --no-plugins
+sudo env COMPOSER_ALLOW_SUPERUSER=1 composer check-platform-reqs --no-dev
+sudo chmod -R go-w /srv/adelpos-license/app
+```
+
+**Debes ver:** lo mismo que en el paso 3.3.
+
+### 14.7 Migraciones, permisos y llave
+
+```sh
+cd /srv/adelpos-license/app
+```
+
+Aplica las migraciones nuevas. Este comando **pide contraseña**: la de **`adelpos_license_migrate`**.
+
+```sh
+# Pide contraseña (la de adelpos_license_migrate): pega este comando solo.
+sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php \
+    php8.3 bin/migrate.php --user=adelpos_license_migrate
+```
+
+**Debes ver** exactamente estas tres migraciones nuevas, en este orden, y nada más:
+
+```text
+Aplicada: 010_funciones_de_la_licencia.sql
+Aplicada: 011_adel_pos_cloud.sql
+Aplicada: 012_desbloqueos_de_hora.sql
+Esquema actualizado.
+```
+
+| Migración | Qué agrega |
+| --- | --- |
+| `010_funciones_de_la_licencia.sql` | El estado de ADEL POS Cloud en cada licencia: origen, hasta cuándo y tolerancia |
+| `011_adel_pos_cloud.sql` | «Incluye ADEL POS Cloud» en cada plan (al empezar, ninguno), el precio del agregado (vacío), sus pagos, su historial (`license_cloud_events`) y el aviso al cliente |
+| `012_desbloqueos_de_hora.sql` | El registro de los desbloqueos de hora generados en el panel (`license_unlocks`), sin el archivo |
+
+Después, los permisos de la cuenta de la aplicación y la comprobación (no piden contraseña):
+
+```sh
+php8.3 bin/grants.php --database=adelpos_license --user=adelpos_license_app | sudo mysql
+sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php \
+    php8.3 bin/preflight.php --require-signer
+```
+
+`grants.php` vuelve a dar todos los permisos de la cuenta de la aplicación. Los de antes no cambian; se agregan los de las tablas nuevas: el historial de ADEL POS Cloud (`license_cloud_events`) y el registro de los desbloqueos de hora (`license_unlocks`), las dos con `SELECT` e `INSERT` (solo inserción, como el resto de la historia).
+
+**Debes ver:** `grants.php` no imprime nada; y `preflight` dice `Llave firmante de licencias del entorno test verificada.` y `PHP 8.3.6 · MySQL 8.0.46-… · configuración y extensiones verificadas.` La llave de firma **no cambia**: AD-EL POS y ADEL POS Cloud siguen confiando en la misma exportación del paso 8.
+
+**Si falla:**
+
+- «MySQL rechazó la contraseña que escribiste para la cuenta de --user…»: la migración no empezó. Repite el comando con la contraseña de `adelpos_license_migrate`.
+- «Migración incompleta o modificada», o cualquier otro error **después** de una línea `Aplicada`: la base quedó a medias. No intentes arreglarla a mano: ve a «Volver a la versión anterior» (paso 14.10).
+- `preflight` dice «permisos de modificación excesivos»: paso 6, «Si falla».
+
+### 14.8 Archivos de `deploy/`
+
+Comprueba si la versión nueva cambió algún archivo de instalación (el sitio de Nginx, el pool de PHP-FPM o la tarea diaria):
+
+```sh
+sudo git -C /srv/adelpos-license/app diff --stat v1.0.0 v1.1.0 -- deploy/
+```
+
+**Debes ver: nada.** De `v1.0.0` a `v1.1.0` no cambió ningún archivo de `deploy/` (se comprobó al preparar la versión): **no hay nada que reinstalar**.
+
+**Si imprime algún archivo**, reinstala solo ese, como en su paso, y comprueba antes de recargar:
+
+| Archivo | Cómo se reinstala |
+| --- | --- |
+| `deploy/php-fpm-pool.conf.example` | Paso 9, con `sudo php-fpm8.3 -t` |
+| `deploy/nginx.conf.example` | Paso 10.2, con `sudo nginx -t` y la revisión de los nombres `adelpos_` |
+| `deploy/adelpos-license-maintenance.sh`, `deploy/adelpos-license-maintenance.service` y `deploy/adelpos-license-maintenance.timer` | Paso 11, con `sudo systemctl daemon-reload` |
+
+### 14.9 Recargar PHP-FPM y verificar
+
+El pool guarda el código en caché (`opcache.validate_timestamps = off`): **sin recargarlo, seguiría sirviendo la 1.0.0**.
+
+```sh
+cd /srv/adelpos-license/app
+sudo php-fpm8.3 -t && sudo systemctl reload php8.3-fpm
+sudo rm /srv/adelpos-license/shared/maintenance.flag
+sudo env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php php8.3 bin/verify-deployment.php
+sudo systemctl start adelpos-license-maintenance.timer
+systemctl list-timers adelpos-license-maintenance.timer
+```
+
+**Debes ver:** `test is successful` y, en `verify-deployment`, una línea **OK** por comprobación, como en el paso 13, con dos nuevas:
+
+- **Versión de la licencia firmada:** `El código instalado firma «1.1» (contrato §4)`. Justo después de actualizar, la última revisión firmada todavía es de la 1.0, de antes de la actualización: es correcto, sigue siendo válida y la próxima firma será `1.1`.
+- **Hora del servidor en el desafío:** `El código instalado responde server_time (contrato §8.1).` Se comprueba sin pedir un desafío real, porque crearía una fila en la base.
+
+El resumen termina con `0 errores. No se modificó nada.`; por ejemplo, `Resumen: 22 OK, 0 advertencias y 0 errores. No se modificó nada.` Al final, el timer con su próxima ejecución.
+
+**Si falla:**
+
+- «Versión de la licencia firmada» da **Advertencia** («la firmó un código distinto del instalado»): PHP-FPM siguió con la 1.0.0 después de la actualización. Recárgalo (`sudo systemctl reload php8.3-fpm`); la advertencia desaparece con la siguiente firma.
+- Cualquier **Error**: dice qué hacer. Si no se resuelve, vuelve a poner el aviso (`sudo touch /srv/adelpos-license/shared/maintenance.flag`) y sigue el paso 14.10.
+
+**Después, en el panel:** al empezar, ningún plan incluye ADEL POS Cloud y el precio del agregado está vacío. Configúralos cuando lo decidas (`docs/PANEL.md`).
+
+### 14.10 Volver a la versión anterior
+
+Primero, con el aviso de mantenimiento puesto, mira si la base ya tiene cambios de la versión nueva:
 
 ```sh
 sudo touch /srv/adelpos-license/shared/maintenance.flag
 sudo systemctl stop adelpos-license-maintenance.timer
-sudo systemctl start adelpos-license-maintenance.service
+sudo mysql -e "SELECT name, state FROM adelpos_license.schema_migrations WHERE name >= '010';"
+```
+
+**Si no imprime nada**, la base no cambió (el fallo fue antes de migrar: el respaldo, los módulos, la etiqueta, Composer o la contraseña de la migración). Regresa a la etiqueta anterior, recarga, quita el aviso y verifica:
+
+```sh
 cd /srv/adelpos-license/app
-sudo git fetch --tags
-sudo git checkout --detach v1.0.1
+sudo git -C /srv/adelpos-license/app checkout --detach v1.0.0
 sudo env COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --no-plugins
 sudo chmod -R go-w /srv/adelpos-license/app
-sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php \
-    php8.3 bin/migrate.php --user=adelpos_license_migrate
-php8.3 bin/grants.php --database=adelpos_license --user=adelpos_license_app | sudo mysql
-sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php \
-    php8.3 bin/preflight.php --require-signer
 sudo systemctl reload php8.3-fpm
 sudo rm /srv/adelpos-license/shared/maintenance.flag
 sudo env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php php8.3 bin/verify-deployment.php
 sudo systemctl start adelpos-license-maintenance.timer
 ```
 
-`start adelpos-license-maintenance.service` hace un respaldo justo antes de cambiar nada. Si la versión nueva cambió `deploy/nginx.conf.example`, `deploy/php-fpm-pool.conf.example` o los archivos de la tarea, sus notas lo dicen: vuelve a instalarlos como en los pasos 9 a 11 y comprueba con `nginx -t` y `php-fpm8.3 -t` antes de recargar.
+**Si imprime alguna fila**, la versión nueva ya migró, aunque haya sido a medias, y **las migraciones no se deshacen**. Con la etiqueta anterior, esa base no sirve. Se restaura el **respaldo previo** (paso 14.3) en una **base nueva**, con la etiqueta anterior, como en el ensayo del paso 12.3; la base de la 1.1 se queda como está, para revisar qué pasó.
 
-**Si algo falla, volver a la versión anterior:**
+**Antes de restaurar, comprueba que la versión nueva no firmó nada:**
 
-- **Si la versión nueva no aplicó ninguna migración** (`migrate.php` no imprimió ninguna línea `Aplicada`): con el aviso de mantenimiento puesto, regresa a la etiqueta anterior y recarga.
+```sh
+sudo mysql -e "SELECT COUNT(*) FROM adelpos_license.license_revisions WHERE issued_at >= (SELECT applied_at FROM adelpos_license.schema_migrations WHERE name = '010_funciones_de_la_licencia.sql');"
+```
 
-  ```sh
-  cd /srv/adelpos-license/app
-  sudo git checkout --detach v1.0.0
-  sudo env COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --no-plugins
-  sudo systemctl reload php8.3-fpm
-  ```
+**Debes ver:** una tabla con `0`. Si da más, alguna instalación pudo recibir ya una revisión de la 1.1, y la base restaurada volvería a usar esos números de revisión, que AD-EL POS rechaza (contrato §10, «la revisión nunca retrocede»): **no restaures** y consulta antes.
 
-- **Si aplicó una migración:** las migraciones no se deshacen. Deja el aviso de mantenimiento, restaura el respaldo de antes de actualizar en una base nueva (paso 12.3, con la etiqueta anterior), apunta la configuración a esa base y recarga. Mientras no lo resuelvas, el aviso hace que el panel y la API respondan 503 (la API, con el JSON del contrato), y las licencias ya instaladas siguen funcionando sin internet.
+Con `0`, sigue. Regresa el clon a la etiqueta anterior y extrae el respaldo previo (cambia `FECHA` por el nombre que anotaste en el paso 14.3):
+
+```sh
+cd /srv/adelpos-license/app
+sudo git -C /srv/adelpos-license/app checkout --detach v1.0.0
+sudo env COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --no-plugins
+sudo chmod -R go-w /srv/adelpos-license/app
+sudo install -d -o root -g root -m 0700 /srv/adelpos-license/recovery
+sudo php8.3 bin/backup.php --action=extract --key-file=/srv/adelpos-license/backup/recovery.key \
+    --archive=/srv/adelpos-license/backup/archives/FECHA.adelposbackup --directory=/srv/adelpos-license/recovery/anterior
+sudo mysql
+```
+
+Crea la base nueva y dale a la cuenta de migración permiso sobre ella:
+
+```sql
+CREATE DATABASE adelpos_license_restaurada CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+GRANT ALL PRIVILEGES ON adelpos_license_restaurada.* TO 'adelpos_license_migrate'@'localhost';
+EXIT;
+```
+
+Configuración de la importación. **Pide contraseña:** la de `adelpos_license_migrate`.
+
+```sh
+# Pide contraseña (la de adelpos_license_migrate): pega este comando solo.
+sudo php8.3 bin/recovery-config.php --directory=/srv/adelpos-license/recovery/anterior \
+    --output=/srv/adelpos-license/recovery/import.php \
+    --dsn='mysql:unix_socket=/var/run/mysqld/mysqld.sock;dbname=adelpos_license_restaurada;charset=utf8mb4' \
+    --user=adelpos_license_migrate --signing-dir=/srv/adelpos-license/recovery/anterior/keys
+```
+
+Importa el respaldo y deja a la cuenta de la aplicación con permisos **solo** sobre la base restaurada (no piden contraseña):
+
+```sh
+sudo php8.3 bin/restore-empty.php --directory=/srv/adelpos-license/recovery/anterior \
+    --target-config=/srv/adelpos-license/recovery/import.php
+sudo mysql -e "REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'adelpos_license_app'@'localhost';"
+php8.3 bin/grants.php --database=adelpos_license_restaurada --user=adelpos_license_app | sudo mysql
+```
+
+Apunta la configuración a la base restaurada: en `DB_DSN`, cambia `dbname=adelpos_license;` por `dbname=adelpos_license_restaurada;`. Nada más cambia: las cinco claves y las llaves de firma son las mismas del respaldo.
+
+```sh
+sudoedit /srv/adelpos-license/shared/config.php
+sudo grep DB_DSN /srv/adelpos-license/shared/config.php
+sudo ls -l /srv/adelpos-license/shared/config.php
+```
+
+**Debes ver:** `dbname=adelpos_license_restaurada` y el archivo con `-rw------- 1 adelpos-license adelpos-license`.
+
+Comprueba la restauración (no piden contraseña):
+
+```sh
+sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php \
+    php8.3 bin/preflight.php --require-signer
+sudo env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php php8.3 bin/recovery-check.php \
+    --against=/srv/adelpos-license/backup/archives/FECHA.anchor.json
+```
+
+**Debes ver:** `preflight` correcto y `recovery-check` con las firmas, las evidencias y la auditoría verificadas contra el anclaje. Si alguno falla, deja el aviso puesto y no sigas.
+
+Si los dos están bien, recarga, quita el aviso y verifica:
+
+```sh
+cd /srv/adelpos-license/app
+sudo systemctl reload php8.3-fpm
+sudo rm /srv/adelpos-license/shared/maintenance.flag
+sudo env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php php8.3 bin/verify-deployment.php
+sudo systemctl start adelpos-license-maintenance.timer
+sudo rm -rf /srv/adelpos-license/recovery
+```
+
+**Debes ver:** `verify-deployment` sin errores. La carpeta `recovery` se borra al final porque tiene secretos sin cifrar.
+
+La base `adelpos_license` de la 1.1 queda sin uso y sin permisos de la aplicación. No la borres hasta saber qué falló. La próxima actualización se hace sobre `adelpos_license_restaurada`, con estos mismos pasos (en los comandos que nombran la base, `adelpos_license_restaurada` en lugar de `adelpos_license`).
 
 ---
 
@@ -839,6 +1100,7 @@ Y abre el panel de AIDEX en su dominio e inicia sesión, como siempre. **Debes v
 | `429` «Demasiados intentos…» | El límite de Nginx o de la aplicación | Espera un minuto; si es la aplicación, 15 minutos |
 | `nginx -t` falla después de instalar | Un nombre global repetido o un certificado que falta | Lee el archivo y la línea del mensaje; no recargues hasta corregir |
 | `preflight`: «Falta aplicar una migración» | El clon no está en la etiqueta o tiene cambios locales | `sudo git -C /srv/adelpos-license/app status` y `describe --tags`; corre `migrate.php` |
+| `verify-deployment`: «Versión de la licencia firmada» con Advertencia | PHP-FPM sigue con la versión anterior: no se recargó después de actualizar | `sudo systemctl reload php8.3-fpm` (paso 14.9); la advertencia desaparece con la siguiente firma |
 | `preflight`: «permisos de modificación excesivos» | La cuenta de la aplicación tiene permisos de más | Paso 6 |
 | La tarea diaria falla | Falta la clave de recuperación, espacio o `php8.3` | `sudo journalctl -u adelpos-license-maintenance.service` |
 | Certbot no renueva | El DNS cambió, el puerto 80 está cerrado o el bloque HTTP no está | `sudo certbot renew --dry-run` y `sudo nginx -t` |

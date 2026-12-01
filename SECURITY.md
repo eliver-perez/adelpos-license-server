@@ -222,7 +222,7 @@ Antes de la aplicación, Nginx pone su propia barrera por IP (`deploy/nginx.conf
   - bandera de mantenimiento con respuesta 503.
 - **PHP-FPM** (`deploy/php-fpm-pool.conf.example`): pool y usuario propios `adelpos-license`, `clear_env`, errores sin mostrar, `expose_php` apagado y límites de subida de 64 KiB.
 - **Despliegue** ([DEPLOY_UBUNTU_24_04.md](DEPLOY_UBUNTU_24_04.md), etapa 5). El código es un clon de `root` en una etiqueta, con una llave de despliegue de solo lectura; `composer install --no-dev` corre sin scripts ni complementos. La tarea diaria corre como `root`, así que el usuario de la aplicación no puede modificar el código. La configuración, las llaves, los registros y los respaldos viven fuera del clon. Las contraseñas de MySQL las genera MySQL.
-- **Verificación del despliegue.** `bin/verify-deployment.php` comprueba, sin modificar nada, los permisos de la configuración, las llaves, el código y los respaldos; los permisos exactos de la cuenta de MySQL; la llave activa del entorno; la tarea diaria; el certificado; la redirección a HTTPS; las cabeceras; el 404 de los ocultos y el formato de error de la API.
+- **Verificación del despliegue.** `bin/verify-deployment.php` comprueba, sin modificar nada, los permisos de la configuración, las llaves, el código y los respaldos; los permisos exactos de la cuenta de MySQL; la llave activa del entorno; la versión que firma el código instalado y la de la última revisión firmada; el `server_time` del desafío, en el código instalado y sin pedir un desafío real; la tarea diaria; el certificado; la redirección a HTTPS; las cabeceras; el 404 de los ocultos y el formato de error de la API.
 
 ## 13. Fuera del alcance
 

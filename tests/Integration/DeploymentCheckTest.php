@@ -3,8 +3,10 @@ declare(strict_types=1);
 namespace AdelPos\License\Tests\Integration;
 
 use AdelPos\License\{App, Config};
+use AdelPos\License\Application\{ActivationService, Actor};
+use AdelPos\License\Domain\{ApiResponse, LicenseContent, Uuid};
 use AdelPos\License\Infrastructure\{DeploymentCheck, RuntimeGrants};
-use AdelPos\License\Tests\{MySqlFixture, NativeStackFixture};
+use AdelPos\License\Tests\{Installation, MySqlFixture, NativeStackFixture};
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -83,6 +85,8 @@ final class DeploymentCheckTest extends TestCase
 				'grants',
 				'migrations',
 				'signing',
+				'signed_version',
+				'challenge',
 				'timer',
 				'certificate',
 				'redirect',
@@ -111,6 +115,15 @@ final class DeploymentCheckTest extends TestCase
 		self::assertSame('Última ejecución correcta hace 3 horas.', $this->find($results, 'timer')[0]['detail']);
 		self::assertSame('«adelpos-test-202611-1», del entorno «test».', $this->find($results, 'signing')[0]['detail']);
 		self::assertSame('301 a https://127.0.0.1/login.', $this->find($results, 'redirect')[0]['detail']);
+		self::assertSame(
+			'El código instalado firma «1.1» (contrato §4). Todavía no hay revisiones firmadas.',
+			$this->find($results, 'signed_version')[0]['detail'],
+		);
+		self::assertSame(
+			'El código instalado responde server_time (contrato §8.1). Se comprobó sin pedir un desafío real, que ' .
+				'crearía una fila.',
+			$this->find($results, 'challenge')[0]['detail'],
+		);
 		foreach ($results as $result) {
 			self::assertSame($result['status'] === DeploymentCheck::OK, $result['fix'] === '', $result['key']);
 		}
@@ -270,6 +283,110 @@ final class DeploymentCheckTest extends TestCase
 		self::assertSame('No se pudo consultar systemd.', $timer['detail']);
 	}
 
+	public function testTheLatestSignedRevisionIsComparedWithTheUpdateFromVersion10(): void
+	{
+		// Una licencia activada: el código instalado firma su primera revisión con «1.1».
+		$licenseId = $this->signedLicense();
+		self::assertMatchesRegularExpression(
+			'/\AEl código instalado firma «1\.1» \(contrato §4\), igual que la última revisión firmada ' .
+				'\(\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\)\.\z/u',
+			$this->only($this->check()->run(), 'signed_version', DeploymentCheck::OK)['detail'],
+		);
+		// La actualización desde la 1.0 se aplicó el 30 de noviembre a las 18:00 (UTC).
+		$this->fixture->owner->execute(
+			"UPDATE schema_migrations SET applied_at='2026-11-30 18:00:00.000000' WHERE name=?",
+			[DeploymentCheck::UPDATE_MIGRATION],
+		);
+		// Una revisión 1.0 de antes de la actualización sigue siendo válida: no hay nada que hacer.
+		$this->revision(1, '1.0', '2026-11-30 17:59:59.999999');
+		self::assertSame(
+			'El código instalado firma «1.1» (contrato §4). La última revisión firmada (2026-11-30 17:59 UTC) es ' .
+				'«1.0», de antes de la actualización (2026-11-30 18:00 UTC): sigue siendo válida, y la próxima firma ' .
+				'será «1.1».',
+			$this->only($this->check()->run(), 'signed_version', DeploymentCheck::OK)['detail'],
+		);
+		// Una revisión 1.0 firmada en el instante de la actualización, o después, la firmó otro código.
+		$this->revision(1, '1.0', '2026-11-30 18:00:00.000000');
+		$warning = $this->only($this->check()->run(), 'signed_version', DeploymentCheck::WARNING);
+		self::assertSame(
+			'La última revisión firmada (2026-11-30 18:00 UTC) es «1.0», posterior a la actualización ' .
+				'(2026-11-30 18:00 UTC): la firmó un código distinto del instalado.',
+			$warning['detail'],
+		);
+		self::assertStringContainsString('sudo systemctl reload php8.3-fpm', $warning['fix']);
+		// Decide la última revisión: una firma 1.1 posterior quita la advertencia.
+		$this->fixture->toggleCloud($this->fixture->app, $licenseId);
+		$this->revision(2, '1.1', '2026-11-30 18:30:00.000000');
+		self::assertStringEndsWith(
+			'igual que la última revisión firmada (2026-11-30 18:30 UTC).',
+			$this->only($this->check()->run(), 'signed_version', DeploymentCheck::OK)['detail'],
+		);
+		// Y al revés: si la última es la 1.0, vuelve la advertencia.
+		$this->revision(2, '1.1', '2026-11-30 18:10:00.000000');
+		$this->revision(1, '1.0', '2026-11-30 18:20:00.000000');
+		$this->only($this->check()->run(), 'signed_version', DeploymentCheck::WARNING);
+	}
+
+	public function testTheCodeChecksNeitherSignNorRequestAChallenge(): void
+	{
+		// El código instalado firma la versión de esta versión del servidor; otra es un error.
+		self::assertSame(DeploymentCheck::SIGNED_VERSION, LicenseContent::SCHEMA_VERSION);
+		$older = DeploymentCheck::signedVersionResult('1.0', null, null);
+		self::assertSame(DeploymentCheck::ERROR, $older['status']);
+		self::assertSame('El código instalado firma «1.0», no «1.1».', $older['detail']);
+		self::assertStringContainsString('git describe --tags', $older['fix']);
+		// La actualización desde la 1.0 la marca la primera migración que v1.0.0 no tenía (su última era la 009).
+		$migrations = array_map('basename', glob(dirname(__DIR__, 2) . '/database/migrations/*.sql') ?: []);
+		$last = array_search('009_indice_de_cobros.sql', $migrations, true);
+		self::assertSame(DeploymentCheck::UPDATE_MIGRATION, $migrations[$last + 1]);
+		// Sin la migración de la actualización, una revisión 1.0 no tiene con qué compararse: sigue siendo válida.
+		self::assertSame(
+			[
+				'status' => DeploymentCheck::OK,
+				'detail' =>
+					'El código instalado firma «1.1» (contrato §4). La última revisión firmada (2026-11-30 19:00 UTC) ' .
+					'es «1.0»: sigue siendo válida, y la próxima firma será «1.1».',
+				'fix' => '',
+			],
+			DeploymentCheck::signedVersionResult(
+				'1.1',
+				['issued_at' => '2026-11-30 19:00:00.000000', 'version' => '1.0'],
+				null,
+			),
+		);
+		// La respuesta que arma el código instalado trae server_time, con la hora con la que se armó.
+		$time = '2026-11-30T18:00:00.123456Z';
+		$built = ActivationService::challengeResponse(
+			Uuid::create(),
+			str_repeat('A', 43),
+			'2026-11-30 18:05:00.123456',
+			'2026-11-30 18:00:00.123456',
+		);
+		self::assertSame(DeploymentCheck::OK, DeploymentCheck::challengeResult($built, $time)['status']);
+		$fields = json_decode($built->body, true);
+		foreach (
+			[
+				'la respuesta de la 1.0, sin server_time' => ApiResponse::data(array_slice($fields, 0, 3)),
+				'otra hora' => ApiResponse::data(
+					array_replace($fields, ['server_time' => '2026-11-30T18:00:00.000000Z']),
+				),
+				'un campo de más' => ApiResponse::data($fields + ['request_id' => null]),
+				'un error' => new ApiResponse(503, $built->body),
+				'un cuerpo que no es JSON' => new ApiResponse(200, 'Servicio no disponible'),
+			]
+			as $case => $response
+		) {
+			$result = DeploymentCheck::challengeResult($response, $time);
+			self::assertSame(DeploymentCheck::ERROR, $result['status'], $case);
+			self::assertSame(
+				'El código instalado no responde server_time en el desafío (contrato §8.1).',
+				$result['detail'],
+				$case,
+			);
+			self::assertStringContainsString('git describe --tags', $result['fix'], $case);
+		}
+	}
+
 	public function testAnUntrustedCertificateOrAWrongSiteIsAnError(): void
 	{
 		$results = $this->check(['ca_file' => ''])->run();
@@ -391,14 +508,14 @@ final class DeploymentCheckTest extends TestCase
 			'/^ {13}Qué hacer: La renovación automática falló: sudo certbot renew/m',
 			$output,
 		);
-		self::assertStringEndsWith("\nResumen: 19 OK, 1 advertencia y 0 errores. No se modificó nada.\n", $output);
+		self::assertStringEndsWith("\nResumen: 21 OK, 1 advertencia y 0 errores. No se modificó nada.\n", $output);
 		[$status, $output] = $this->command(['--license-environment=production']);
 		self::assertSame(1, $status, $output);
 		self::assertMatchesRegularExpression(
 			'/^Error {8}Llave de firma activa: La configuración firma en el entorno «test»/m',
 			$output,
 		);
-		self::assertStringEndsWith("\nResumen: 18 OK, 1 advertencia y 1 error. No se modificó nada.\n", $output);
+		self::assertStringEndsWith("\nResumen: 20 OK, 1 advertencia y 1 error. No se modificó nada.\n", $output);
 		[$status, $output] = $this->command(['--url=http://127.0.0.1']);
 		self::assertSame(1, $status);
 		self::assertSame("La dirección del sitio debe ser https://dominio, sin ruta: http://127.0.0.1\n", $output);
@@ -456,6 +573,40 @@ final class DeploymentCheckTest extends TestCase
 		fclose($pipes[1]);
 		fclose($pipes[2]);
 		return [proc_close($process), $output];
+	}
+
+	/** Emite y activa una licencia perpetua: el código instalado firma su primera revisión. */
+	private function signedLicense(): string
+	{
+		$app = $this->fixture->app;
+		$actor = new Actor(
+			$app->auth->bootstrap('verificacion@example.test', 'Responsable', 'Fixture-Password-Only-2026!'),
+			'superadmin',
+		);
+		$customer = $app->catalog->saveCustomer($actor, Uuid::create(), null, [
+			'name' => 'Restaurante de la verificación',
+			'contact_name' => 'Prueba',
+			'email' => '',
+			'state' => 'active',
+		]);
+		$issued = $app->licenses->issue($actor, Uuid::create(), [
+			'customer_id' => $customer['id'],
+			'product_id' => MySqlFixture::PRODUCT,
+			...MySqlFixture::terms(),
+		]);
+		(new Installation($app))->activate($issued['secret']);
+		return $issued['id'];
+	}
+
+	/** Cambia la versión y el instante de una revisión ya firmada, como si la hubiera firmado otro código. */
+	private function revision(int $number, string $version, string $issuedAt): void
+	{
+		$this->fixture->owner->execute(
+			"UPDATE license_revisions
+				SET payload_json=JSON_SET(payload_json, '$.schema_version', ?), issued_at=?
+				WHERE license_revision=?",
+			[$version, $issuedAt, $number],
+		);
 	}
 
 	private function systemd(string ...$lines): void

@@ -4026,3 +4026,41 @@ Se quitaron **12 reglas**: el filtro por origen y «sin ella»; los 7 días de c
 | PHPUnit, **PHP 8.3.36** | **616 pruebas, 38 164 aserciones**, todas OK |
 | Playwright completo | OK; 64 capturas; datos sintéticos eliminados |
 | `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos |
+
+---
+
+## Etapa 6 · Fase 7 — Documentación y actualización del VPS
+
+Fecha: 2026-12-01. Estado: **cerrada**.
+
+### E6-7.1 Qué cambió
+
+| Documento o herramienta | Cambio |
+| --- | --- |
+| `docs/INTEGRACION_ADEL_POS.md` | Reescrita para la V1.1: contenido 1.1 y compatibilidad (el verificador de `v1.0.0` acepta las licencias 1.1), evaluar una función (§4.1, con `ahora_efectivo`), «hora no confiable» y su fila de la tabla de operaciones, importar un `.unlock`, el `server_time` del desafío y por qué no es hora confiable, G-1, cupos por terminal (decisión 5 del propietario), el formato del código comercial y la consulta antes de que venza el `until` de `cloud`. Base: el verificador de la etiqueta `v1.1.0` |
+| `docs/INTEGRACION_CLOUD.md` (nuevo) | Para el proyecto ADEL POS Cloud: llaves por entorno, reglas de §10.1, `EvaluateFeature` con cada motivo, qué hacer ante una revisión menor, otro destinatario o una transferencia, y la limitación del retiro anticipado |
+| `DEPLOY_UBUNTU_24_04.md`, sección 14 | El procedimiento de `v1.0.0` a `v1.1.0` en el VPS (DECISIONS, sección 20, Fase 7, n.º 3 y 4) |
+| `bin/verify-deployment.php` | Dos comprobaciones que no modifican nada: que la versión instalada firma `"1.1"` y que el desafío devuelve `server_time` (n.º 1 y 2) |
+| `docs/PANEL.md` y `OPERATIONS.md` | ADEL POS Cloud y el desbloqueo de hora; la alerta nueva; las comprobaciones nuevas; el paquete; la rotación de llaves con la nube |
+| README, ARCHITECTURE, SECURITY y TEST_PLAN | Filas nuevas de la etapa (el repaso completo es del cierre) |
+
+### E6-7.2 Pruebas
+
+| Archivo | Qué comprueba |
+| --- | --- |
+| `tests/Unit/DeployGuideTest.php` | 4 pruebas nuevas: la lista exacta de migraciones nuevas, las tablas nuevas con sus permisos, el orden completo del procedimiento y del paso atrás, y que `deploy/` no cambió desde `v1.0.0` (con git); y ya sin la excepción de la sección 14 en «un comando con contraseña por bloque» |
+| `tests/Unit/IntegrationGuidesTest.php` (nuevo) | Las dos guías citan el SHA-256 del contrato vigente; cada §, cada ruta y cada nombre de Go que citan existen; sus cifras y motivos coinciden con `vectors.json` |
+| `tests/Integration/DeploymentCheckTest.php` | El caso sano sin escribir nada; los tres casos de la versión firmada con revisiones reales, incluido el límite exacto; y las funciones puras con sus errores |
+| `tests/Unit/ReleasePackageTest.php` | La guía de la nube en el paquete |
+
+### E6-7.3 Reglas comprobadas quitándolas una a la vez
+
+**65 reglas, todas detectadas** (por el agente): 17 del código de `verify-deployment` (cada caso de la versión firmada, el límite `<`, la marca de la migración 010, las dos comprobaciones, el formato y el valor del `server_time`), 22 de la sección 14 de la guía y 26 de las guías de integración. Una no se detectaba al principio (los motivos de la tabla de la guía de la nube): se hizo la prueba más estricta; y se quitaron dos condiciones redundantes que no se podían detectar.
+
+### E6-7.4 Resultado
+
+| Comprobación | Resultado |
+| --- | --- |
+| PHPUnit, **PHP 8.3.36** | **628 pruebas, 38 486 aserciones**, todas OK |
+| Playwright | No aplica: el panel no cambió |
+| `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos |

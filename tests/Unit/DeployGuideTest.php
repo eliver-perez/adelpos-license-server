@@ -8,7 +8,8 @@ use PHPUnit\Framework\TestCase;
 /**
  * La guía de despliegue (DEPLOY_UBUNTU_24_04.md; etapa 5, Fase 6) coincide con el repositorio: cada herramienta
  * y archivo que nombra existe, despliega etiquetas desde un clon, y sus rutas son las de los ejemplos de deploy/.
- * Las correcciones del primer despliegue (etapa 6, Fase 1.5) tienen una comprobación cada una.
+ * Las correcciones del primer despliegue (etapa 6, Fase 1.5) tienen una comprobación cada una, y la actualización
+ * de v1.0.0 a v1.1.0 (sección 14; etapa 6, Fase 7) también.
  */
 final class DeployGuideTest extends TestCase
 {
@@ -85,9 +86,10 @@ final class DeployGuideTest extends TestCase
 		self::assertStringContainsString('git clone git@github-adelpos-license:', $guide);
 		self::assertStringContainsString('checkout --detach v1.1.0', $guide);
 		self::assertDoesNotMatchRegularExpression('/checkout\s+main|pull\s+origin\s+main/', $guide);
-		// Cada instalación de dependencias (la primera y las de cada actualización) es sin las de desarrollo.
+		// Cada instalación de dependencias (la primera, la de la actualización y las dos de volver a la versión
+		// anterior) es sin las de desarrollo.
 		preg_match_all('/composer install[^\n]*/', $guide, $installs);
-		self::assertCount(3, $installs[0]);
+		self::assertCount(4, $installs[0]);
 		foreach ($installs[0] as $install) {
 			self::assertStringContainsString('--no-dev', $install);
 		}
@@ -139,7 +141,7 @@ final class DeployGuideTest extends TestCase
 		$remote = self::commands(self::part('### 1.2'));
 		self::assertBefore('git push origin main', 'git push origin v1.1.0', $remote);
 		self::assertBefore('git push origin v1.1.0', 'git ls-remote --tags origin', $remote);
-		// La instalación inicial (pasos 1 a 13) es la de v1.1.0; la sección 14 la reescribe la Fase 7.
+		// La instalación inicial (pasos 1 a 13) es la de v1.1.0; v1.0.0 solo aparece en la actualización (14).
 		self::assertStringNotContainsString('v1.0.0', (string) strstr(self::guide(), "\n## 14. ", true));
 	}
 
@@ -182,9 +184,8 @@ final class DeployGuideTest extends TestCase
 			$configuration,
 		);
 		self::assertStringContainsString('Nunca lo pegues junto con otros', $configuration);
-		// Toda la guía menos la sección 14, que se reescribe en la Fase 7.
-		$guide = self::guide();
-		$text = strstr($guide, "\n## 14. ", true) . strstr($guide, "\n## 15. ");
+		// Toda la guía, también la actualización (sección 14).
+		$text = self::guide();
 		$asking = 0;
 		$prompts = '~bin/(configure|migrate|bootstrap-admin|recovery-config)\.php|bin/signing-key\.php [^\n]*--user=~';
 		foreach (self::blocks($text) as $block) {
@@ -201,8 +202,10 @@ final class DeployGuideTest extends TestCase
 				++$asking;
 			}
 		}
-		// configure, migrate, bootstrap-admin, generate y activate (pasos 5 a 8), y las dos del ensayo (12.3).
-		self::assertSame(7, $asking);
+		// configure, migrate, bootstrap-admin, generate y activate (pasos 5 a 8), las dos del ensayo (12.3), y la
+		// migración y la configuración de la restauración de la actualización (14.7 y 14.10).
+		self::assertSame(9, $asking);
+		self::assertSame(2, preg_match_all('/^# Pide contraseña/m', self::commands(self::part('## 14.'))));
 	}
 
 	public function testTheSigningKeyFolderIsCreatedForTheApplicationAndChecked(): void
@@ -300,6 +303,154 @@ final class DeployGuideTest extends TestCase
 				preg_replace(['/^GRANT /', '/ TO /'], ['REVOKE ', ' FROM '], $grant, 1),
 			);
 		}
+	}
+
+	public function testTheUpdateAppliesExactlyTheNewMigrations(): void
+	{
+		$migrations = self::part('### 14.7');
+		preg_match('/^```text\n(.*?)^```$/ms', $migrations, $output);
+		self::assertSame(
+			"Aplicada: 010_funciones_de_la_licencia.sql\nAplicada: 011_adel_pos_cloud.sql\n" .
+				"Aplicada: 012_desbloqueos_de_hora.sql\nEsquema actualizado.\n",
+			$output[1] ?? '',
+		);
+		// Cada migración posterior a v1.0.0 (la última de esa versión es la 009) está en la lista y en la tabla.
+		foreach (glob(self::root() . '/database/migrations/*.sql') ?: [] as $file) {
+			$name = basename($file);
+			if (strcmp($name, '010') >= 0) {
+				self::assertStringContainsString('Aplicada: ' . $name . "\n", $output[1], $name);
+				self::assertStringContainsString('| `' . $name . '` |', $migrations, $name);
+			}
+		}
+		self::assertStringContainsString('exactamente estas tres migraciones nuevas', $migrations);
+	}
+
+	public function testTheUpdateNamesTheNewTablesAndTheirPermissions(): void
+	{
+		$update = self::part('## 14.');
+		self::assertStringContainsString(
+			'php8.3 bin/grants.php --database=adelpos_license --user=adelpos_license_app | sudo mysql',
+			self::commands(self::part('### 14.7')),
+		);
+		// Las tablas que crean las migraciones nuevas: la guía las nombra, y la cuenta de la aplicación solo puede
+		// leerlas y agregarles filas, como dice la guía.
+		$tables = [];
+		foreach (glob(self::root() . '/database/migrations/*.sql') ?: [] as $file) {
+			if (strcmp(basename($file), '010') >= 0) {
+				preg_match_all('/^CREATE TABLE (\w+)/m', (string) file_get_contents($file), $created);
+				array_push($tables, ...$created[1]);
+			}
+		}
+		self::assertContains('license_cloud_events', $tables);
+		foreach ($tables as $table) {
+			self::assertStringContainsString('`' . $table . '`', $update, 'La sección 14 debe nombrar ' . $table);
+			self::assertSame('SELECT,INSERT', RuntimeGrants::PRIVILEGES[$table] ?? null, $table);
+		}
+		self::assertStringContainsString('con `SELECT` e `INSERT`', $update);
+	}
+
+	public function testTheUpdateBacksUpChecksTheModulesAndCanGoBack(): void
+	{
+		$commands = self::commands(self::part('## 14.'));
+		// El procedimiento, en orden: aviso, respaldo previo, módulos, etiqueta, dependencias, migraciones,
+		// permisos, llave, deploy/, recarga, verificación y, al final, la vuelta a la versión anterior.
+		$steps = [
+			'sudo touch /srv/adelpos-license/shared/maintenance.flag',
+			'sudo systemctl stop adelpos-license-maintenance.timer',
+			'sudo systemctl start adelpos-license-maintenance.service',
+			'sudo ls -lt /srv/adelpos-license/backup/archives',
+			'SELECT COUNT(*) FROM adelpos_license.license_features WHERE enabled=1;',
+			'sudo git -C /srv/adelpos-license/app fetch --tags',
+			'sudo git -C /srv/adelpos-license/app checkout --detach v1.1.0',
+			'composer install --no-dev',
+			'php8.3 bin/migrate.php --user=adelpos_license_migrate',
+			'php8.3 bin/grants.php --database=adelpos_license --user=adelpos_license_app',
+			'php8.3 bin/preflight.php --require-signer',
+			'sudo git -C /srv/adelpos-license/app diff --stat v1.0.0 v1.1.0 -- deploy/',
+			'sudo systemctl reload php8.3-fpm',
+			'sudo rm /srv/adelpos-license/shared/maintenance.flag',
+			'php8.3 bin/verify-deployment.php',
+			'sudo systemctl start adelpos-license-maintenance.timer',
+			'sudo git -C /srv/adelpos-license/app checkout --detach v1.0.0',
+		];
+		for ($step = 1; $step < count($steps); ++$step) {
+			self::assertBefore($steps[$step - 1], $steps[$step], $commands);
+		}
+		// El respaldo previo se anota para volver a él; los módulos deben dar 0, y si no, no se actualiza.
+		$backup = self::part('### 14.3');
+		self::assertStringContainsString('status=0/SUCCESS', $backup);
+		self::assertStringContainsString('Anota ese nombre (en esta sección, `FECHA`)', $backup);
+		self::assertStringContainsString('no sigas sin este respaldo', $backup);
+		$modules = self::part('### 14.4');
+		self::assertStringContainsString('Debes ver: una tabla con `0`.', $modules);
+		self::assertStringContainsString('Si da más de 0: no actualices.', $modules);
+		self::assertStringContainsString('--detach does not take a path argument', self::part('### 14.5'));
+		// La verificación nombra las dos comprobaciones nuevas, con los títulos que imprime el comando.
+		$verification = self::part('### 14.9');
+		$check = (string) file_get_contents(self::root() . '/src/Infrastructure/DeploymentCheck.php');
+		foreach (['Versión de la licencia firmada', 'Hora del servidor en el desafío'] as $title) {
+			self::assertStringContainsString($title . ':', $verification, $title);
+			self::assertStringContainsString("'" . $title . "'", $check, $title);
+		}
+		// Sin migrar, se vuelve a la etiqueta anterior. Con la base migrada, y solo si la versión nueva no firmó
+		// nada, se restaura el respaldo previo en una base nueva, con la etiqueta anterior.
+		$back = self::part('### 14.10');
+		self::assertStringContainsString('las migraciones no se deshacen', $back);
+		self::assertStringContainsString('CREATE DATABASE adelpos_license_restaurada', $back);
+		$back = self::commands($back);
+		$restore = [
+			"SELECT name, state FROM adelpos_license.schema_migrations WHERE name >= '010';",
+			'SELECT COUNT(*) FROM adelpos_license.license_revisions WHERE issued_at >=',
+			'sudo git -C /srv/adelpos-license/app checkout --detach v1.0.0',
+			'--archive=/srv/adelpos-license/backup/archives/FECHA.adelposbackup',
+			'--user=adelpos_license_migrate --signing-dir=/srv/adelpos-license/recovery/anterior/keys',
+			'php8.3 bin/restore-empty.php',
+			"REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'adelpos_license_app'@'localhost';",
+			'php8.3 bin/grants.php --database=adelpos_license_restaurada --user=adelpos_license_app',
+			'sudoedit /srv/adelpos-license/shared/config.php',
+			'--against=/srv/adelpos-license/backup/archives/FECHA.anchor.json',
+			'sudo rm -rf /srv/adelpos-license/recovery',
+		];
+		// La segunda vuelta a v1.0.0 es la de la restauración: se compara desde la comprobación de lo firmado.
+		$restoring = substr($back, (int) strpos($back, $restore[1]));
+		self::assertBefore($restore[0], $restore[1], $back);
+		for ($step = 2; $step < count($restore); ++$step) {
+			self::assertBefore($restore[$step - 1], $restore[$step], $restoring);
+		}
+	}
+
+	public function testTheDeployFilesDidNotChangeSinceVersion100(): void
+	{
+		if (self::git(['rev-parse', '--verify', '--quiet', 'refs/tags/v1.0.0'])[0] !== 0) {
+			self::markTestSkipped('Requiere la etiqueta v1.0.0 en el repositorio de git.');
+		}
+		// La sección 14.8 dice que de v1.0.0 a v1.1.0 no cambió ningún archivo de deploy/: se comprueba con git,
+		// contra los archivos de este árbol.
+		[$status, $changed] = self::git(['diff', '--name-only', 'v1.0.0', '--', 'deploy/']);
+		self::assertSame(0, $status, $changed);
+		self::assertSame('', trim($changed), 'Cambió deploy/ desde v1.0.0: la sección 14.8 debe decir qué reinstalar.');
+		$deploy = self::part('### 14.8');
+		self::assertStringContainsString(
+			'sudo git -C /srv/adelpos-license/app diff --stat v1.0.0 v1.1.0 -- deploy/',
+			self::commands($deploy),
+		);
+		self::assertStringContainsString('no cambió ningún archivo de `deploy/`', $deploy);
+		self::assertStringContainsString('no hay nada que reinstalar', $deploy);
+	}
+
+	/** @return array{0: int, 1: string} Código de salida y salida de git en este repositorio. */
+	private static function git(array $arguments): array
+	{
+		$process = proc_open(
+			['git', '-C', self::root(), ...$arguments],
+			[0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+			$pipes,
+		);
+		fclose($pipes[0]);
+		$output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+		fclose($pipes[1]);
+		fclose($pipes[2]);
+		return [proc_close($process), $output];
 	}
 
 	public function testTheCommonProblemsExplainTheMysqlAndKeyMistakes(): void

@@ -54,6 +54,7 @@ consoleRun(function (): void {
 			'docs/CONTRATO_LICENCIAS_ADEL_POS.md',
 			'docs/PANEL.md',
 			'docs/INTEGRACION_ADEL_POS.md',
+			'docs/INTEGRACION_CLOUD.md',
 			'contracts/v1/license.schema.json',
 			'contracts/v1/openapi.yaml',
 			'contracts/v1/unlock.schema.json',

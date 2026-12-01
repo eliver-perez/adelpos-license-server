@@ -201,8 +201,9 @@ Reglas comunes:
 | Detalle de una licencia | `ReadRepository::license` | Siete secciones (resumen, pagos, computadoras y transferencias, revisiones firmadas, sin internet, constancias e historial); cada una carga solo lo suyo |
 | Nginx | `deploy/nginx.conf.example` | Límites de intentos de la API y del inicio de sesión (solo los envíos), con el formato de error del contrato; nombres propios `adelpos_` en el contexto `http`, para convivir con AIDEX; compatible con 1.24.0 |
 | Despliegue | [DEPLOY_UBUNTU_24_04.md](DEPLOY_UBUNTU_24_04.md) | Un clon de `root` en `/srv/adelpos-license/app`, en una etiqueta; configuración, llaves, registros y respaldos fuera del clon |
-| Verificación del despliegue | `bin/verify-deployment.php` y `Infrastructure\DeploymentCheck` | Comprueba sin modificar nada PHP, permisos, la cuenta de MySQL con sus permisos exactos (`RuntimeGrants`), migraciones, llave activa, tarea diaria y la respuesta HTTPS |
+| Verificación del despliegue | `bin/verify-deployment.php` y `Infrastructure\DeploymentCheck` | Comprueba sin modificar nada PHP, permisos, la cuenta de MySQL con sus permisos exactos (`RuntimeGrants`), migraciones, llave activa, la versión que se firma (con la última revisión firmada), el `server_time` del desafío (en el código instalado, sin pedir un desafío), tarea diaria y la respuesta HTTPS |
 | Integración | [docs/INTEGRACION_ADEL_POS.md](docs/INTEGRACION_ADEL_POS.md) | Orientación para integrar las licencias en AD-EL POS; remite al contrato |
+| ADEL POS Cloud | [docs/INTEGRACION_CLOUD.md](docs/INTEGRACION_CLOUD.md) | Orientación para verificar las licencias en la nube (§10.1); remite al contrato |
 
 ## 14. Pendiente para después
 

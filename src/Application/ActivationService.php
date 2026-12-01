@@ -40,13 +40,27 @@ final class ActivationService
 				$expires,
 			],
 		);
+		return self::challengeResponse($id, $nonce, $expires, $this->clock->sql());
+	}
+
+	/**
+	 * Respuesta de un desafío ya guardado (contrato §8.1). No toca la base: bin/verify-deployment.php la usa para
+	 * comprobar que el código instalado responde server_time sin pedir un desafío real, que crearía una fila.
+	 * $expiresAt y $serverTime van en el formato de la base: UTC con seis decimales.
+	 */
+	public static function challengeResponse(
+		string $challengeId,
+		string $nonce,
+		string $expiresAt,
+		string $serverTime,
+	): ApiResponse {
 		// server_time (contrato §8.1, nuevo en 1.1) es solo orientativo: no va firmado, y AD-EL POS nunca lo usa
 		// como hora confiable.
 		return ApiResponse::data([
-			'challenge_id' => $id,
+			'challenge_id' => $challengeId,
 			'nonce' => $nonce,
-			'expires_at' => Protocol::utc($expires),
-			'server_time' => Protocol::utc($this->clock->sql()),
+			'expires_at' => Protocol::utc($expiresAt),
+			'server_time' => Protocol::utc($serverTime),
 		]);
 	}
 

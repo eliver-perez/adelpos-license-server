@@ -92,7 +92,7 @@ Cada comando muestra primero el entorno de licencias en el que opera (`Entorno d
   }
   ```
 - `activate` exige `--trust-confirmed`: confirma que la pública ya se distribuyó en AD-EL POS por un canal autenticado. Las llaves anteriores quedan para verificación (`verify_only`) y no se borran.
-- **Rotación:** generar otro `kid`, distribuir la nueva pública junto con las anteriores y solo después activarla.
+- **Rotación:** generar otro `kid`, distribuir la nueva pública junto con las anteriores y solo después activarla. Desde la etapa 6 la pública también va a **ADEL POS Cloud** (cada entorno de la nube confía solo en las llaves de su entorno; `docs/INTEGRACION_CLOUD.md`): la nube debe confiar en la nueva antes de activarla, o rechazará las licencias firmadas con ella.
 - Las llaves derivadas de las semillas públicas de prueba (`ADELPOS LICENSE PUBLIC TEST ONLY V1 …`) se rechazan con `LICENSE_ENVIRONMENT=production` y en cualquier servidor con `APP_ENV=production`.
 - **Si la llave activa es de otro entorno,** el servidor no arranca: el panel y la API responden 503 y los comandos se detienen con un mensaje que nombra la llave y los dos entornos. Se corrige `LICENSE_ENVIRONMENT` o se apunta a la base de ese entorno.
 
@@ -111,15 +111,15 @@ El panel sigue [docs/PANEL.md](docs/PANEL.md). La navegación tiene tres grupos:
 | Entregar una constancia | Detalle → **Constancias** | De licenciamiento, o de entrega para activación (con nueva autenticación). No llevan montos |
 | Revisar quién hizo qué | **Auditoría** | Busca por la operación, en español (por ejemplo, «renovada»), o por el identificador del objeto; cada evento dice quién y cuándo |
 
-- **El detalle de una licencia** tiene siete secciones: Resumen, Pagos, Computadoras y transferencias, Revisiones firmadas, Sin internet, Constancias e Historial. Su barra de acciones muestra solo lo que aplica a esa licencia y a tu rol: Renovar, Convertir, Cambiar de plan, Mantenimiento, Editar periodo inicial, Descargar .lic vigente, Constancias, Revelar código, Reemplazar clave y Revocar.
+- **El detalle de una licencia** tiene nueve secciones: Resumen, ADEL POS Cloud, Pagos, Computadoras y transferencias, Revisiones firmadas, Sin internet, Desbloqueos de hora, Constancias e Historial. Su barra de acciones muestra solo lo que aplica a esa licencia y a tu rol: Renovar, Convertir, Cambiar de plan, Mantenimiento, Editar periodo inicial, Descargar .lic vigente, Constancias, Generar desbloqueo de hora, Revelar código, Reemplazar clave y Revocar.
 - **Estados**, con las reglas que aplica AD-EL POS (contrato §5.6) y la hora del servidor: **Sin activar**, **Vigente** (o **Prueba vigente**), **En tolerancia**, **Vencida** y **Revocada**. Cada uno tiene su color y su texto; nunca depende solo del color.
 - **Antes de cada operación comercial** el panel muestra una vista previa con lo que va a cambiar; las irreversibles piden marcar «Entiendo» y, las sensibles, tu contraseña y un código.
-- **Si un formulario no se puede completar,** vuelve a su pantalla con lo que escribiste (salvo contraseñas y códigos) y un mensaje que nombra el campo. Si la licencia cambió mientras tanto, la pantalla lo avisa: revisa los datos nuevos y repite la operación.
+- **Si un formulario no se puede completar,** vuelve a su pantalla con lo que escribiste (salvo contraseñas y códigos) y un mensaje que nombra el campo. **Si otro administrador guardó un cambio mientras editabas** (una licencia, un plan, un cliente, el catálogo…), la pantalla vuelve con lo que escribiste y con la lista «Qué cambió mientras editabas»; revísala y, si sigue siendo correcto, vuelve a confirmar. Nunca se guarda encima del cambio del otro sin esa confirmación.
 - **En el teléfono** el panel funciona igual: el menú se abre con el botón de la barra superior y las tablas se leen por filas.
 
 ### Licencias y operación sin internet
 Todo se hace en el panel:
-- **Licencias:** emitir (muestra el código 3-4-4-4 una sola vez), cambiar módulos, reemplazar la clave, revocar y generar constancias en PDF.
+- **Licencias:** emitir (muestra el código 3-4-4-4 una sola vez), reemplazar la clave, revocar y generar constancias en PDF. Desde la etapa 6 (contrato V1.1) una licencia ya no habilita módulos: la única función que se firma es ADEL POS Cloud (abajo).
   - **Al emitir** se elige el tipo y su condición: perpetua con 0, 6 o 12 meses de actualizaciones; suscripción mensual, trimestral, semestral o anual; o prueba de 15 días, 1 mes o 3 meses. También el plan, que llena los cupos de cajas, comanderos y pantallas de cocina (KDS). Si se cambia algún cupo, el panel avisa que la licencia queda **personalizada** y deja de seguir a su plan.
   - **Solo se emiten licencias de AD-EL POS** (`adel_pos`): es el único producto que el contrato permite firmar.
   - **Las fechas empiezan al activar.** Una licencia emitida no tiene vencimiento asignado; el panel muestra «Empieza al activar». El primer periodo empieza cuando el servidor confirma la primera activación en línea, o cuando se aprueba la primera solicitud sin internet. Si después se activa en otra computadora, conserva sus fechas.
@@ -151,6 +151,47 @@ Todo se hace en el panel:
 
 La API en línea solo atiende `POST` a `/v1/activations/challenge`, `/v1/activations`, `/v1/activations/transfer`, `/v1/activations/refresh` y `/v1/activations/deactivate`, con JSON de hasta 16 KiB. Su especificación es `contracts/v1/openapi.yaml`.
 
+### ADEL POS Cloud (etapa 6)
+
+La función `cloud` de la licencia permite a la instalación enviar sus datos al servicio ADEL POS Cloud. No cambia nada de la operación local de AD-EL POS (contrato §4.1).
+
+**Configurar el catálogo** (solo el superadministrador, en **Planes**):
+1. Marca **«Incluye ADEL POS Cloud»** en los planes que la incluyan. Al guardar eliges, como con los cupos, si llega **solo a las licencias nuevas** o **también a las existentes** que siguen el plan; las demás la reciben en su renovación siguiente.
+2. Escribe el **precio mensual del agregado** debajo del catálogo. Es uno solo, en MXN, para todos los planes. Vacío, el monto se escribe a mano al cobrar.
+
+| Tipo de licencia | Por plan | Como agregado mensual |
+| --- | --- | --- |
+| Suscripción | Si su plan la incluye: hasta el vencimiento, con 5 días de tolerancia | Si su plan no la incluye |
+| Perpetua | Nunca | Sí |
+| Prueba | Si su plan la incluye: hasta su fin, sin tolerancia | Nunca |
+
+**Cobrar el agregado** (detalle de la licencia → sección «ADEL POS Cloud»):
+- **Activar agregado.** En una suscripción, el primer pago es **proporcional** hasta el corte siguiente de la licencia (su día y su hora, cada mes); pagar el mismo día del corte cubre el mes completo. En una perpetua se cobra el mes completo y los cortes quedan el día y la hora del pago.
+- **Registrar pago del agregado**, uno por mes. Hasta 5 días después del corte se suma un mes completo; después, en una suscripción se cobra otra vez proporcional, y en una perpetua los cortes pasan a la fecha del pago.
+- En una suscripción, el agregado **nunca pasa del vencimiento de la licencia**: si el pago lo pasaría, el panel lo explica y hay que **renovar primero la licencia**.
+- El panel sugiere el monto calculado; si cobras otro, escribe el motivo. Los pagos quedan en **Pagos** con el concepto «ADEL POS Cloud» y **no entran en la bonificación** de un cambio de plan.
+- **Quitar agregado:** en ese momento, con motivo y **sin reembolso**. ADEL POS Cloud puede seguir recibiendo datos hasta el corte que ya tenía (contrato §10.1).
+
+**Lo que hace el servidor solo** (contrato §11.5):
+- Al activar, renovar, convertir, cambiar de plan o propagar el catálogo, decide la función por plan con el catálogo vigente en ese momento.
+- **Subir a un plan que la incluye** termina el agregado, sin reembolso, y pasa a «Incluida en el plan».
+- **Bajar a un plan que no la incluye:** la conserva hasta el instante de la bajada; ahí la tarea diaria firma la revisión sin la función. Después, solo como agregado.
+- **Quitarla de un plan:** no cambia nada en ese momento. Cada licencia la conserva hasta el vencimiento que tenía, y su renovación siguiente (anticipada o no) ya no la extiende; una prueba, hasta su fin. Antes de guardar, el panel muestra cuántas licencias y qué clientes la tienen, y pide confirmar; al guardar deja una alerta por licencia: **«Avisar al cliente: ADEL POS Cloud deja de estar incluida»**. Avisa al cliente y marca la alerta como revisada.
+- Una transferencia conserva la función y sus condiciones.
+- Cada vez que la función se activa, se renueva, se quita o cambia de origen se firma una revisión nueva; AD-EL POS la recibe en su consulta siguiente o con un `.lic`.
+
+### Desbloqueo de hora (etapa 6)
+
+Cuando una instalación de AD-EL POS queda en **«hora no confiable»** porque su hora confiable se adelantó (por ejemplo, el equipo tuvo la fecha en el futuro), el equipo de AD-EL POS puede pedirte un **desbloqueo de hora**. AD-EL POS tampoco permite cobrar mientras la hora no es confiable (contrato §6).
+
+1. Confirma con el equipo de AD-EL POS a qué cliente y a qué computadora es: el detalle de la licencia muestra la computadora activa con su `server_id` abreviado.
+2. Detalle de la licencia → **Generar desbloqueo de hora** (superadministrador u operador). Solo aparece con una computadora activa.
+3. Escribe el motivo, marca «Entiendo…» y confirma con tu contraseña y un código. Se descarga `adelpos-desbloqueo-<8 del server_id>-<fecha y hora>.unlock`.
+4. Entrégalo al equipo de AD-EL POS. **Vence 24 horas después de generarlo.** En el equipo del restaurante primero se corrige la hora y después se importa el archivo.
+5. Queda en la sección «Desbloqueos de hora» del detalle y en la auditoría. **No se guarda una copia:** si se pierde, genera otro.
+
+Un desbloqueo no cambia la licencia ni prolonga nada: solo permite que esa computadora vuelva a confiar en su hora (contrato §9.3).
+
 ### Transferencias por autoservicio y alertas
 
 AD-EL POS puede mover la licencia a otra computadora sin soporte. Mientras la computadora anterior no consulte, la transferencia queda **pendiente de confirmar** y otra transferencia por autoservicio recibe «Comunícate con soporte». La anterior la confirma sola en cuanto tenga internet y consulte, o con una solicitud sin internet de `renew` o `deactivate`.
@@ -161,6 +202,7 @@ AD-EL POS puede mover la licencia a otra computadora sin soporte. Mientras la co
 | --- | --- | --- |
 | Transferencia por autoservicio bloqueada | Otra computadora intentó transferir mientras había una transferencia pendiente. El detalle dice qué computadora lo intentó, su versión de AD-EL POS, cuántas veces y desde cuándo está pendiente | Llamar al cliente. Si cambió de computadora porque la anterior se dañó o ya no existe, **liberar el contador** (abajo) y pedirle que vuelva a transferir. Si nadie reconoce el intento, no liberar nada: la anterior sigue esperando su confirmación |
 | Transferencias frecuentes | La licencia suma dos o más transferencias en los 12 meses anteriores (en la zona del cliente), de autoservicio o del propietario | Revisar el historial de transferencias del detalle. Varias computadoras en poco tiempo pueden ser un cambio de equipo legítimo o una licencia que circula entre restaurantes |
+| Avisar al cliente: ADEL POS Cloud deja de estar incluida | El plan de la licencia dejó de incluir ADEL POS Cloud (etapa 6). La licencia la conserva hasta el vencimiento que tenía y su renovación siguiente ya no la incluye | Avisar al cliente; si quiere conservarla, ofrecerle el agregado mensual. El enlace lleva a la sección «ADEL POS Cloud» de la licencia |
 
 Después de atenderla, **«Marcar como revisada»** (operador o superadministrador; la cuenta de consulta solo las ve). Queda quién y cuándo. Si la situación se repite, se abre otra alerta.
 
@@ -212,7 +254,7 @@ La tarea no borra respaldos antiguos. La retención y la copia externa las defin
   También muestra el entorno de licencias y se detiene si la llave activa es de otro entorno o si la carpeta de llaves contiene llaves de otro entorno.
 
   Con `--require-signer` verifica además la llave de firma activa del entorno.
-- **Verificación del despliegue.** `sudo env ADELPOS_LICENSE_CONFIG=… php8.3 bin/verify-deployment.php` comprueba, sin modificar nada, PHP, permisos, la cuenta de MySQL con sus permisos exactos, migraciones, llave activa, tarea diaria y la respuesta HTTPS del dominio (certificado, redirección, cabeceras, ocultos y API). Cada Advertencia o Error dice qué hacer; termina con código 1 si hay errores. Se ejecuta al instalar, después de cada actualización y cuando algo falle.
+- **Verificación del despliegue.** `sudo env ADELPOS_LICENSE_CONFIG=… php8.3 bin/verify-deployment.php` comprueba, sin modificar nada, PHP, permisos, la cuenta de MySQL con sus permisos exactos, migraciones, llave activa, tarea diaria, la respuesta HTTPS del dominio (certificado, redirección, cabeceras, ocultos y API) y, desde la versión 1.1.0, que el código instalado firma `"1.1"` (con una Advertencia si la última revisión se firmó en 1.0 después de actualizar: falta recargar PHP-FPM) y que el desafío responde `server_time`. Cada Advertencia o Error dice qué hacer; termina con código 1 si hay errores. Se ejecuta al instalar, después de cada actualización y cuando algo falle.
 
 ## 10. Paquete de despliegue
 
@@ -226,8 +268,8 @@ php bin/build-release.php --output=/ruta/existente/adelpos-license.tar.gz
   - solo los archivos versionados en git de `bin/`, `src/`, `public/`, `templates/`, `database/` y `deploy/`;
   - `composer.json` y `composer.lock`;
   - `config/local.example.php`;
-  - la documentación, incluidos `docs/PANEL.md` y `docs/INTEGRACION_ADEL_POS.md`;
-  - del contrato, `contracts/v1/license.schema.json` y `contracts/v1/openapi.yaml`, como documentación.
+  - la documentación, incluidos `docs/PANEL.md`, `docs/INTEGRACION_ADEL_POS.md` y `docs/INTEGRACION_CLOUD.md`;
+  - del contrato, `contracts/v1/license.schema.json`, `contracts/v1/unlock.schema.json` y `contracts/v1/openapi.yaml`, como documentación.
 - **Qué deja fuera:** pruebas, los archivos de prueba del contrato con sus llaves públicas de prueba, su generador y el verificador en Go, `vendor/`, `var/`, configuración local y archivos sin versionar.
 - **Cuándo aborta:** si aparece `config/local.php`, algo bajo `var/`, un `.DS_Store` o un archivo `.key`/`.pem`.
 - **Qué genera:** `RELEASE.json`, con el SHA-256 de cada archivo, y el `.sha256` del paquete. En el servidor se ejecuta `composer install --no-dev` con el `composer.lock` incluido.

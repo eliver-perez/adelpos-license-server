@@ -27,6 +27,7 @@ final class ReleasePackageTest extends TestCase
 		'docs/CONTRATO_LICENCIAS_ADEL_POS.md',
 		'docs/PANEL.md',
 		'docs/INTEGRACION_ADEL_POS.md',
+		'docs/INTEGRACION_CLOUD.md',
 		// Del contrato, solo su forma publicada: el esquema de la licencia y la especificación de la API.
 		'contracts/v1/license.schema.json',
 		'contracts/v1/openapi.yaml',

@@ -147,7 +147,7 @@ php bin/build-release.php --output=/ruta/nueva/adelpos-license.tar.gz
 **Qué incluye:**
 - solo los archivos versionados en git de `bin/`, `src/`, `public/`, `templates/`, `database/` y `deploy/`;
 - `composer.json`, `composer.lock` y `config/local.example.php`;
-- la documentación de operación, `DECISIONS.md`, `docs/CONTRATO_LICENCIAS_ADEL_POS.md`, `docs/PANEL.md` y `docs/INTEGRACION_ADEL_POS.md`;
+- la documentación de operación, `DECISIONS.md`, `docs/CONTRATO_LICENCIAS_ADEL_POS.md`, `docs/PANEL.md`, `docs/INTEGRACION_ADEL_POS.md` y `docs/INTEGRACION_CLOUD.md`;
 - del contrato, solo su forma publicada: `contracts/v1/license.schema.json` y `contracts/v1/openapi.yaml`.
 
 **Qué genera:** `RELEASE.json`, con el SHA-256 de cada archivo, y el archivo `.sha256` del paquete.
@@ -162,6 +162,7 @@ No quedan marcas `PENDIENTE` en el código.
 | --- | --- |
 | Desplegar en `licensing.sicrat.com` con [DEPLOY_UBUNTU_24_04.md](DEPLOY_UBUNTU_24_04.md) y comprobarlo con `bin/verify-deployment.php` | Lo hace el propietario |
 | Integrar las licencias en AD-EL POS ([docs/INTEGRACION_ADEL_POS.md](docs/INTEGRACION_ADEL_POS.md)) | Etapa de integración de AD-EL POS |
+| Verificar las licencias en ADEL POS Cloud ([docs/INTEGRACION_CLOUD.md](docs/INTEGRACION_CLOUD.md)) | Proyecto ADEL POS Cloud |
 | Llaves de producción y dominio definitivo: otro servidor, con otra base y otras llaves | Sin etapa asignada |
 | Avisos por correo y a los clientes por cambios del catálogo (decisión 9 del propietario); pasarela de pagos, facturación e impuestos | Sin etapa asignada |
 
@@ -189,6 +190,7 @@ La versión 1.0 definitiva, adoptada al empezar la etapa 5, incorpora las 37 acl
 | [DEPLOY_UBUNTU_24_04.md](DEPLOY_UBUNTU_24_04.md) | Despliegue en `licensing.sicrat.com` (Ubuntu 24.04, junto a AIDEX), clonando el repositorio en una etiqueta, y su verificación |
 | [docs/PANEL.md](docs/PANEL.md) | Diseño del panel: navegación, pantallas, componentes, colores de estado, textos y accesibilidad |
 | [docs/INTEGRACION_ADEL_POS.md](docs/INTEGRACION_ADEL_POS.md) | Orientación para integrar las licencias en AD-EL POS (no sustituye al contrato) |
+| [docs/INTEGRACION_CLOUD.md](docs/INTEGRACION_CLOUD.md) | Orientación para verificar las licencias en ADEL POS Cloud (no sustituye al contrato) |
 | [DECISIONS.md](DECISIONS.md) | Decisiones del propietario y técnicas, y procedencia |
 | [AVANCE.md](AVANCE.md) | Avance de las etapas 1 a 5, cifras de pruebas y verificación |
 | [docs/CONTRATO_LICENCIAS_ADEL_POS.md](docs/CONTRATO_LICENCIAS_ADEL_POS.md) | Contrato de licencias V1.0 definitivo entre este servidor y AD-EL POS |

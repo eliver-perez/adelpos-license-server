@@ -96,6 +96,7 @@ Capturas de escritorio (1440 px) y de teléfono (390 px) de cada pantalla, con l
 | Editar periodo inicial | Sin activar, no revocada | Superadministrador y operador |
 | Descargar | Archivo `.lic` de la revisión vigente (permiso «descargar archivos sin internet») y constancias | Según permisos |
 | Más: revelar código, reemplazar clave | No revocada | Revelar: permiso «revelar códigos»; reemplazar: superadministrador y operador |
+| Generar desbloqueo de hora | No revocada y con computadora activa (etapa 6, §3.9) | Superadministrador y operador |
 | Revocar | No revocada | Superadministrador |
 
 La cuenta de consulta no ve acciones. Cada acción lleva a su página; las sensibles (revocar, reemplazar clave, revelar código, liberar el contador, recuperar plaza y la transferencia forzada) piden una **confirmación explícita**: qué va a pasar, una casilla «Entiendo…», el motivo cuando aplica, y contraseña y código de verificación.
@@ -111,6 +112,8 @@ La cuenta de consulta no ve acciones. Cada acción lleva a su página; las sensi
 | Sin internet | Solicitudes de la licencia, su acción, su decisión y su fecha |
 | Constancias | Generar constancias y descargar las generadas, con su folio y su revisión |
 | Historial | Cambios comerciales (`license_changes`) y la auditoría de la licencia |
+
+Desde la etapa 6 hay dos secciones más: **ADEL POS Cloud** (después de Resumen, §3.8) y **Desbloqueos de hora** (después de Sin internet, §3.9). En Resumen, el bloque que antes mostraba los módulos muestra ahora el estado de ADEL POS Cloud con un enlace a su sección.
 
 ### 3.4 Operaciones comerciales
 
@@ -138,6 +141,36 @@ El título dice la operación en palabras del propietario: «Cambio de plan: sub
 - **Alertas:** filtros con etiqueta (estado y tipo), tarjeta de alerta con su tipo, el cliente, lo que pasó en una frase y las fechas en la zona del cliente, y «Marcar como revisada».
 - **Sin internet:** importar arriba; lista con acción, cliente, estado y fecha; la revisión empieza por «qué pasará al aprobar» y la licencia elegida, y deja la identidad técnica de la computadora como dato de apoyo.
 - **Seguridad y administradores:** mismas reglas (verificación en dos pasos, nueva autenticación, permisos), con los componentes nuevos.
+
+### 3.8 ADEL POS Cloud (etapa 6)
+
+La función `cloud` de la licencia (contrato §4.1 y §11.5), con su nombre visible **ADEL POS Cloud**.
+
+- **Sección «ADEL POS Cloud» del detalle** (`?section=cloud`):
+  - **estado** con su color: «Incluida en el plan» (verde), «Agregado mensual» (azul), «Vencida» (rojo: pasó su tolerancia) o «No la tiene» (gris con borde);
+  - **hasta cuándo**, con su tolerancia, y el **próximo corte**: con el agregado, su corte; sin él, en una suscripción activada, el corte siguiente de la licencia, que es hasta donde cobraría un primer pago proporcional;
+  - el **precio mensual del agregado** del catálogo;
+  - **aviso** si el plan ya no la incluye y la licencia la conserva hasta su vencimiento («su renovación siguiente ya no la extiende»);
+  - **acciones, solo las que aplican**: **Activar agregado** (activada, no revocada, que no sea prueba ni una suscripción cuyo plan la incluye), **Registrar pago del agregado** (con el agregado) y **Quitar agregado** (con el agregado). Si ninguna aplica, una frase dice por qué (prueba, sin activar, revocada o incluida en el plan); si se intenta por otra vía, el servidor responde con el mismo motivo;
+  - **historial**: cada activación, pago, renovación, cambio de origen y retiro, con quién, cuándo, el monto del pago y el motivo.
+- **Activar o pagar el agregado** (`/admin/licenses/{id}/cloud`): la página de las operaciones comerciales (§3.4). Datos: la fecha de pago. Resultado: hasta cuándo queda (antes → después), el tipo de cobro (primer pago, en tiempo o fuera de la tolerancia), desde cuándo cubre, el monto sugerido y, si es proporcional, «N de M días»; en una perpetua, el día de sus cortes. Confirmación: los campos de cobro de siempre.
+- **Quitar el agregado** (`/admin/licenses/{id}/cloud-remove`): qué pasará (se quita ahora, sin reembolso; la nube puede seguir recibiendo datos hasta el corte que tenía), motivo obligatorio y la casilla «Entiendo…».
+- **Lista de licencias:** filtro «Con ADEL POS Cloud» (por plan, agregado o sin ella) y la etiqueta «ADEL POS Cloud» junto al plan.
+- **Resumen:** en «Por vencer», los agregados que vencen en los próximos 7 días de calendario, en la zona de cada cliente; en «Cobros del periodo», los pagos del agregado con el concepto «ADEL POS Cloud».
+- **Detalle del cliente:** la columna «ADEL POS Cloud» en sus licencias, con el estado y su color.
+- **Planes:** la columna «ADEL POS Cloud» del catálogo; la casilla **«Incluye ADEL POS Cloud»** en el formulario del plan; y, si el plan la incluye, la **vista previa de quitarla**: cuántas licencias y qué clientes la tienen hoy por ese plan, con la casilla para confirmar (el servidor también la exige). Debajo del catálogo, el **precio mensual del agregado** (solo el superadministrador lo edita).
+- **Alertas:** «Avisar al cliente: ADEL POS Cloud deja de estar incluida», una por licencia, que lleva a su sección ADEL POS Cloud y se marca como revisada.
+- **Constancias:** la línea «ADEL POS Cloud: incluida en el plan / agregado mensual, vigente hasta …», sin montos. Sin la función, no aparece.
+
+### 3.9 Desbloqueo de hora (etapa 6)
+
+El archivo firmado `.unlock` (contrato §9.3) recupera una instalación de AD-EL POS en estado «hora no confiable» cuya hora confiable quedó adelantada. El trato con el cliente y la entrega del archivo los hace el equipo de AD-EL POS.
+
+- **Acción «Generar desbloqueo de hora»** en la barra del detalle, solo con computadora activa (de cualquier tipo y estado temporal, incluso vencida; nunca revocada ni sin activar), para el superadministrador y el operador.
+- **Confirmación** con el estilo de las operaciones sensibles: qué va a pasar, a qué computadora va dirigido (`server_id` abreviado, completo al pasar el cursor), que **vence en 24 horas**, motivo obligatorio, la casilla «Entiendo…» y contraseña y código. Si la computadora activa cambió mientras tanto, no se firma.
+- **Descarga** `adelpos-desbloqueo-<primeros 8 del server_id>-<AAAAMMDD-HHMM>.unlock` (la hora en la zona del cliente). No se guarda una copia: si se pierde, se genera otro.
+- **Sección «Desbloqueos de hora»** del detalle: quién y cuándo, la computadora, el motivo, la vigencia («Vigente» o «Vencido», con su fin) y el `unlock_id`. También queda en la auditoría y en el Historial.
+- No firma una revisión de la licencia ni cambia nada de ella.
 
 ---
 
