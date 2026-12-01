@@ -310,6 +310,55 @@ final class PanelQueriesTest extends TestCase
 		self::assertSame([$pending, $perpetual], $filter(['state' => LicenseState::REVOKED]));
 	}
 
+	public function testAdelPosCloudFilterDueAddonsAndPlanHolders(): void
+	{
+		// Etapa 6, Fase 6: el filtro «Con ADEL POS Cloud», los agregados que vencen en 7 días (fecha de calendario en
+		// la zona del cliente) y quién la perdería si su plan deja de incluirla.
+		$tijuana = $this->customer('Cliente en Tijuana');
+		$plan = $this->license($tijuana);
+		$addon = $this->license($tijuana, 'perpetual');
+		$soon = $this->license($tijuana, 'perpetual');
+		$later = $this->license($tijuana, 'perpetual');
+		$none = $this->license($tijuana);
+		$owner = $this->fixture->owner;
+		$owner->execute(
+			"UPDATE licenses SET cloud_source='plan',cloud_until=expires_at,cloud_grace_days=5 WHERE license_id=?",
+			[Uuid::bytes($plan['id'])],
+		);
+		// En Tijuana (UTC−8) el 10 de enero de 2027 a las 07:30 UTC todavía es el 9 a las 23:30.
+		// El del día 18 a las 00:00 en Tijuana queda a 9 días de calendario, aunque falten menos de 9 × 24 horas.
+		$cases = [[$addon, '2027-01-25 12:00:00'], [$soon, '2027-01-17 07:00:00'], [$later, '2027-01-18 08:00:00']];
+		foreach ($cases as [$license, $until]) {
+			$owner->execute(
+				"UPDATE licenses
+					SET cloud_source='addon',cloud_until=?,cloud_grace_days=5,cloud_anchor_day=17,
+						cloud_anchor_local_time='23:00:00.000000'
+					WHERE license_id=?",
+				[$until, Uuid::bytes($license['id'])],
+			);
+		}
+		$filter = fn(string $cloud): array => $this->ids($this->app->panel->licenses(['cloud' => $cloud], 1)['rows']);
+		self::assertSame([$plan['id']], $filter('plan'));
+		self::assertEqualsCanonicalizing([$addon['id'], $soon['id'], $later['id']], $filter('addon'));
+		self::assertSame([$none['id']], $filter('none'));
+		self::assertCount(5, $filter(''));
+		// Vence el 16 a las 23:00 en Tijuana: 7 días de calendario desde el 9. El del día 25 queda fuera.
+		$due = $this->app->panel->cloudAddonsDueSoon(7);
+		self::assertSame([$soon['id']], $this->ids($due));
+		self::assertSame(7, $due[0]['days_left']);
+		self::assertSame('addon', $due[0]['cloud_state']);
+		// Una licencia revocada no se cobra.
+		$this->revoke($soon['id'], 'Fin del contrato');
+		self::assertSame([], $this->app->panel->cloudAddonsDueSoon(7));
+		// Las que la tienen por el plan elemental, con su cliente.
+		$holders = $this->app->panel->cloudPlanHolders('elemental');
+		self::assertSame(
+			[[$plan['id'], 'Cliente en Tijuana']],
+			array_map(fn(array $row): array => [$row['id_text'], $row['customer_name']], $holders),
+		);
+		self::assertSame([], $this->app->panel->cloudPlanHolders('premium'));
+	}
+
 	public function testLicenseListPaginatesByTwenty(): void
 	{
 		$customer = $this->customer('Restaurante de las páginas', 'America/Monterrey');

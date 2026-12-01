@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace AdelPos\License\Infrastructure;
 
-use AdelPos\License\Domain\{LicenseState, LicenseTerms, Money, Problem, Uuid};
+use AdelPos\License\Domain\{CloudState, LicenseState, LicenseTerms, Money, Problem, Uuid};
 
 /**
  * Consultas del panel definitivo (etapa 5; docs/PANEL.md): conteos y cobros del resumen, «por vencer»,
@@ -30,7 +30,8 @@ final class PanelQueries
 	/** Columnas de una licencia para las listas: con su cliente y la computadora activa. */
 	private const LICENSE_SELECT = 'l.license_type,l.billing_period,l.trial_duration,l.updates_months,l.commercial_status,
 			l.period_starts_at,l.expires_at,l.grace_days,l.updates_until,l.plan_id,l.plan_name,l.plan_custom,
-			l.cash_registers,l.order_takers,l.kitchen_displays,l.commercial_reference,l.created_at,
+			l.cash_registers,l.order_takers,l.kitchen_displays,l.commercial_reference,l.created_at,l.anchor_day,
+			l.anchor_local_time,l.cloud_source,l.cloud_until,l.cloud_grace_days,
 			BIN_TO_UUID(l.license_id) AS id_text,BIN_TO_UUID(c.id) AS customer_text,c.display_name AS customer_name,
 			c.legal_name,c.time_zone,BIN_TO_UUID(a.server_id) AS active_server,a.activated_at AS active_since,
 			EXISTS(SELECT 1 FROM license_transfers t WHERE t.pending_license_id=l.license_id) AS transfer_pending';
@@ -148,6 +149,55 @@ final class PanelQueries
 			}
 		}
 		return $due;
+	}
+
+	/**
+	 * Agregados de ADEL POS Cloud por vencer (etapa 6): licencias no revocadas con el agregado mensual cuyo corte
+	 * (until) cae, en la zona del cliente, entre hoy y hoy + $days. Cada fila lleva sus días restantes.
+	 */
+	public function cloudAddonsDueSoon(int $days = 7): array
+	{
+		$now = $this->clock->now();
+		$rows = $this->db->all(
+			'SELECT ' .
+				self::LICENSE_SELECT .
+				' FROM ' .
+				self::LICENSE_FROM .
+				" WHERE l.commercial_status='issued' AND l.cloud_source='addon' AND l.cloud_until>? AND l.cloud_until<?
+				ORDER BY l.cloud_until,l.license_id
+				LIMIT 200",
+			[self::sql($now), self::sql($now->modify('+' . ($days + 2) . ' days'))],
+		);
+		$due = [];
+		foreach ($rows as $row) {
+			$row['days_left'] = LicenseState::calendarDays($row['cloud_until'], $row['time_zone'], $now);
+			if ($row['days_left'] <= $days) {
+				$due[] = self::license($row, $now);
+			}
+		}
+		return $due;
+	}
+
+	/**
+	 * Licencias que hoy tienen ADEL POS Cloud por este plan, con su cliente: las que la perderán en su renovación
+	 * siguiente si el plan deja de incluirla. Es la vista previa de PlanService al quitarla.
+	 */
+	public function cloudPlanHolders(string $planId): array
+	{
+		$now = $this->clock->now();
+		return array_map(
+			fn(array $row): array => self::license($row, $now),
+			$this->db->all(
+				'SELECT ' .
+					self::LICENSE_SELECT .
+					' FROM ' .
+					self::LICENSE_FROM .
+					" WHERE l.plan_id=? AND l.cloud_source='plan' AND l.commercial_status='issued'
+					ORDER BY c.display_name,l.license_id
+					LIMIT 500",
+				[$planId],
+			),
+		);
 	}
 
 	/**
@@ -291,6 +341,14 @@ final class PanelQueries
 		}
 		if (($filters['transfer'] ?? '') === 'pending') {
 			$where[] = 'EXISTS(SELECT 1 FROM license_transfers t WHERE t.pending_license_id=l.license_id)';
+		}
+		// «Con ADEL POS Cloud»: por plan, como agregado o sin ella (etapa 6). Una vencida cuenta con su origen.
+		$cloud = $filters['cloud'] ?? '';
+		if (in_array($cloud, ['plan', 'addon'], true)) {
+			$where[] = 'l.cloud_source=?';
+			$parameters[] = $cloud;
+		} elseif ($cloud === 'none') {
+			$where[] = 'l.cloud_source IS NULL';
 		}
 		return [$where, $parameters];
 	}
@@ -445,6 +503,7 @@ final class PanelQueries
 	private static function license(array $row, \DateTimeImmutable $now): array
 	{
 		$row['state'] = LicenseState::of($row, $now);
+		$row['cloud_state'] = CloudState::of($row, $now);
 		$row['transfer_pending'] = (bool) $row['transfer_pending'];
 		$row['plan_custom'] = (bool) $row['plan_custom'];
 		return $row;

@@ -28,6 +28,15 @@ $online = ($d['activation_method'] ?? 'none') === 'online';
 $artifactStatus = ($d['artifact_status'] ?? '') === 'active' ? 'activa' : 'de cierre';
 $methodName = $online ? 'En línea, con el código de activación' : 'Sin internet, con el archivo firmado (.lic)';
 $grace = (int) $d['grace_days'] === 0 ? 'Sin tolerancia' : (int) $d['grace_days'] . ' días después del vencimiento';
+// ADEL POS Cloud (etapa 6): «incluida en el plan» o «agregado mensual», y hasta cuándo. Sin montos.
+$cloud = $d['cloud'] ?? null;
+$cloudText = '';
+if ($cloud !== null) {
+	$cloudText =
+		($cloud['source'] === 'plan' ? 'Incluida en el plan' : 'Agregado mensual') .
+		', vigente hasta el ' .
+		V::date($cloud['until'], $zone);
+}
 ?>
 <!doctype html>
 <html lang="es">
@@ -278,6 +287,12 @@ $grace = (int) $d['grace_days'] === 0 ? 'Sin tolerancia' : (int) $d['grace_days'
 					<?php endforeach; ?>
 				</td>
 			</tr>
+			<?php if ($cloudText !== ''): ?>
+				<tr>
+					<th>ADEL POS Cloud</th>
+					<td><?= V::escape($cloudText) ?></td>
+				</tr>
+			<?php endif; ?>
 			<tr>
 				<th>Revisión firmada</th>
 				<td>

@@ -1,5 +1,5 @@
 <?php
-use AdelPos\License\Domain\{LicenseState, LicenseTerms};
+use AdelPos\License\Domain\{CloudState, LicenseState, LicenseTerms};
 use AdelPos\License\Http\View as V;
 
 // Sección «Resumen» del detalle: condiciones, plan y cupos, fechas, cambio programado, datos comerciales y
@@ -23,6 +23,7 @@ $termNotes = [
 ];
 // ADEL POS Cloud, la única función que se firma desde el contrato V1.1.
 $cloudSource = $license['cloud_source'] ?? null;
+$cloudState = CloudState::of($license, $now);
 $cloudUntil = $cloudSource === null ? '' : V::date($license['cloud_until'], $zone);
 // Lo escrito en los datos comerciales, si el formulario no pasó la validación.
 $administrativeForm = $licenseUrl . '/administrative';
@@ -214,16 +215,13 @@ $fieldNames = ['commercial_reference' => 'Referencia comercial', 'authorization_
 	<div class="col-xl-6">
 		<section class="panel form-panel h-100" aria-labelledby="features-title">
 			<h2 id="features-title">ADEL POS Cloud</h2>
-			<?php if ($cloudSource === null): ?>
-				<p class="text-secondary mb-0">
-					No la tiene. La licencia firma <code>features: {}</code> y <code>feature_terms: {}</code>.
-				</p>
-			<?php else: ?>
-				<p class="mb-0" data-testid="cloud-state">
-					<?= V::escape($cloudSource === 'plan' ? 'Incluida en el plan' : 'Agregado mensual') ?>,
-					hasta el <?= V::escape($cloudUntil) ?>, con <?= (int) $license['cloud_grace_days'] ?> días de tolerancia.
+			<p class="mb-2"><?= V::badge(CloudState::LABELS[$cloudState], CloudState::TONES[$cloudState]) ?></p>
+			<?php if ($cloudSource !== null): ?>
+				<p class="mb-2" data-testid="cloud-state">
+					Hasta el <?= V::escape($cloudUntil) ?>, con <?= (int) $license['cloud_grace_days'] ?> días de tolerancia.
 				</p>
 			<?php endif; ?>
+			<a class="text-link" href="<?= V::escape($licenseUrl) ?>?section=cloud">Ver ADEL POS Cloud</a>
 		</section>
 	</div>
 </div>

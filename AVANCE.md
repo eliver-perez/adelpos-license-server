@@ -3977,3 +3977,52 @@ Fecha: 2026-12-01. Estado: **cerrada**.
 | PHPUnit, **PHP 8.3.36** | **614 pruebas, 38 106 aserciones**, todas OK |
 | `generate-fixtures.php --check` y verificador Go | OK (dentro de la suite) |
 | Playwright | No aplica: el panel no cambió |
+
+---
+
+## Etapa 6 · Fase 6 — Panel
+
+Fecha: 2026-12-01. Estado: **cerrada**.
+
+### E6-6.1 Qué cambió
+
+| Pantalla | Cambio |
+| --- | --- |
+| Editor de planes | Casilla «Incluye ADEL POS Cloud» (Fase 3) y, si el plan la incluye, la vista previa de quitarla: cuántas licencias y qué clientes la tienen hoy por ese plan, con la casilla para confirmar |
+| Catálogo de planes | Columna «ADEL POS Cloud» y el precio mensual del agregado, que edita el superadministrador |
+| Detalle de la licencia | Sección «ADEL POS Cloud»: estado, hasta cuándo con su tolerancia, próximo corte, precio del agregado, aviso si el plan dejó de incluirla, las acciones que aplican (Activar agregado, Registrar pago del agregado, Quitar agregado) o por qué no aplican, y el historial. El resumen muestra el estado con un enlace |
+| Activar o pagar el agregado | Página con la vista previa: cobro proporcional («N de M días») o completo, desde cuándo cubre, el corte y la vigencia nueva, y la confirmación con los campos de cobro |
+| Quitar el agregado | Página con qué pasará, motivo obligatorio y «Entiendo…» |
+| Lista de licencias | Filtro «Con ADEL POS Cloud» (por plan, agregado o sin ella) y la etiqueta junto al plan |
+| Resumen | Agregados que vencen en 7 días; los cobros del agregado con el concepto «ADEL POS Cloud» |
+| Alertas | «Avisar al cliente: ADEL POS Cloud deja de estar incluida», con lo que pasó y enlace a la sección |
+| Detalle del cliente | Columna «ADEL POS Cloud» en sus licencias |
+| Constancias | La línea «ADEL POS Cloud: incluida en el plan / agregado mensual, vigente hasta …», sin montos; sin la función, no aparece |
+| Desbloqueos de hora | La acción y la sección de la Fase 4 |
+| Conflicto al guardar | Los formularios nuevos usan el comportamiento de 1.4 (versión de la licencia y del catálogo) |
+
+### E6-6.2 Pruebas
+
+| Archivo | Qué comprueba |
+| --- | --- |
+| `tests/Integration/PanelQueriesTest.php` | El filtro «Con ADEL POS Cloud» (por plan, agregado, sin ella); los agregados que vencen en 7 días de calendario en la zona del cliente (uno a 9 días queda fuera aunque falten menos de 9 × 24 horas; una licencia revocada no se cobra); quién la perdería al quitarla de un plan |
+| `tests/Integration/ProductionHttpTest.php` | Sobre la pila real: la sección sin la función (con «Activar agregado», sin «Quitar agregado»), una prueba sin la acción y con su motivo, el intento por otra vía (422 con el motivo), el precio del catálogo, la vista previa, el pago, la sección con el agregado (sin «Activar agregado»), quitarlo sin motivo (422) y con él, el historial y el filtro de la lista |
+| `tests/Integration/CommercialDeliveryTest.php` | La constancia sin la línea de ADEL POS Cloud y, con el agregado, «Agregado mensual, vigente hasta…» sin montos |
+| `tests/Unit/ViewTest.php` | El texto de la alerta «Avisar al cliente: ADEL POS Cloud deja de estar incluida» |
+| Playwright (`tests/cloud-panel.cjs`, nuevo) | El precio del agregado; la sección; activar el agregado con su vista previa; la lista filtrada y la etiqueta; el cliente; quitar el agregado; la casilla del plan y la vista previa de quitarla. Capturas de escritorio y teléfono (390 px) de cada pantalla nueva |
+
+### E6-6.3 Reglas comprobadas quitándolas una a la vez
+
+Se quitaron **12 reglas**: el filtro por origen y «sin ella»; los 7 días de calendario y que no se cobre una revocada; quién la perdería; el agregado nunca en una prueba; «Quitar» solo con agregado; «Activar» solo sin agregado; la explicación de por qué no aplica; la línea de la constancia solo con la función y con su origen y fecha; y el texto de la alerta. Dos no se detectaban al principio (los 7 días de calendario y «Activar» solo sin agregado): se reforzaron las pruebas y ahora se detectan las 12.
+
+### E6-6.4 Capturas revisadas
+
+`license-cloud-active-desktop.png` (la sección con el agregado: estado en azul, hasta cuándo, tolerancia, próximo corte, precio, las dos acciones y el historial con el pago) y `license-cloud-addon-desktop.png` (la vista previa de una perpetua: primer pago, mes completo, el día de los cortes y la confirmación con el monto sugerido). Las demás (`plans-cloud`, `license-cloud-section`, `license-cloud-remove`, `plan-cloud` y sus versiones de teléfono) se generaron sin desbordamiento.
+
+### E6-6.5 Resultado
+
+| Comprobación | Resultado |
+| --- | --- |
+| PHPUnit, **PHP 8.3.36** | **616 pruebas, 38 164 aserciones**, todas OK |
+| Playwright completo | OK; 64 capturas; datos sintéticos eliminados |
+| `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos |

@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace AdelPos\License\Http;
 
 use AdelPos\License\App;
-use AdelPos\License\Application\{Actor, TimeUnlocks, TrustedDevices};
+use AdelPos\License\Application\{Actor, CloudService, TimeUnlocks, TrustedDevices};
 use AdelPos\License\Domain\{Input, Problem};
 use AdelPos\License\Infrastructure\ReadRepository;
 use BaconQrCode\Renderer\{ImageRenderer, Image\SvgImageBackEnd, RendererStyle\RendererStyle};
@@ -359,6 +359,8 @@ final class Kernel
 				'counts' => $this->app->panel->counts(),
 				'due' => $this->app->panel->dueSoon($dueDays),
 				'dueDays' => $dueDays,
+				// Agregados de ADEL POS Cloud que vencen en 7 días (etapa 6).
+				'cloudDue' => $this->app->panel->cloudAddonsDueSoon(7),
 				'collections' => $this->app->panel->collections(),
 				'events' => $this->app->read->recentEvents(),
 			]);
@@ -611,7 +613,16 @@ final class Kernel
 		if ($this->path === '/admin/licenses' && $method === 'GET') {
 			$filters = [];
 			foreach (
-				['q' => 100, 'type' => 16, 'state' => 16, 'plan' => 64, 'custom' => 1, 'transfer' => 16, 'sort' => 16]
+				[
+					'q' => 100,
+					'type' => 16,
+					'state' => 16,
+					'plan' => 64,
+					'custom' => 1,
+					'transfer' => 16,
+					'cloud' => 8,
+					'sort' => 16,
+				]
 				as $key => $length
 			) {
 				$filters[$key] = Input::text($_GET, $key, $length, false);
@@ -660,6 +671,10 @@ final class Kernel
 				'license-' . $matches[1] . '-r' . $revision['license_revision'] . '.lic',
 				'text/plain; charset=utf-8',
 			);
+			return;
+		}
+		if (preg_match('~^/admin/licenses/([a-f0-9-]{36})/(cloud|cloud-remove)$~', $this->path, $matches)) {
+			$this->cloudAddon($method, $operationId, $matches[1], $matches[2]);
 			return;
 		}
 		if (
@@ -883,13 +898,70 @@ final class Kernel
 	}
 
 	/**
+	 * Agregado ADEL POS Cloud de una licencia (contrato §11.5; etapa 6, Fase 6): activar o pagar, con su vista previa,
+	 * y quitar, con su motivo. Las reglas las comprueba CloudService; aquí solo se arma la pantalla.
+	 */
+	private function cloudAddon(string $method, string $operationId, string $licenseId, string $operation): void
+	{
+		$this->actor->requireRole(CloudService::ROLES);
+		if ($method === 'POST') {
+			$result =
+				$operation === 'cloud'
+					? $this->app->cloud->addonPayment($this->actor, $operationId, $licenseId, $_POST)
+					: $this->app->cloud->removeAddon($this->actor, $operationId, $licenseId, $_POST);
+			$this->redirect('/admin/licenses/' . $result['id'] . '?section=cloud&notice=' . $operation);
+			return;
+		}
+		$license = $this->app->read->license($licenseId, 1, 'cloud');
+		if ($operation === 'cloud-remove') {
+			if ($license['cloud_source'] !== 'addon') {
+				throw new Problem('La licencia no tiene el agregado ' . CloudService::NAME . '.', 409);
+			}
+			$this->render('license-cloud-remove', ['title' => 'Quitar ADEL POS Cloud', 'license' => $license]);
+			return;
+		}
+		// Un dato que no se puede calcular (por ejemplo, un corte después del vencimiento) se muestra junto al
+		// formulario, como en las demás operaciones.
+		$quote = null;
+		$quoteError = '';
+		try {
+			$quote = $this->app->cloud->quoteAddon($licenseId, $_GET);
+		} catch (Problem $problem) {
+			if ($problem->status !== 422) {
+				throw $problem;
+			}
+			http_response_code(422);
+			$quoteError = $problem->getMessage();
+		}
+		$this->render('license-cloud', [
+			'title' => 'ADEL POS Cloud',
+			'license' => $license,
+			'quote' => $quote,
+			'quoteError' => $quoteError,
+			'addonPrice' => $license['cloud_addon_price'],
+		]);
+	}
+
+	/**
 	 * Catálogo de planes (etapa 3, Fase 2). Cualquier cuenta lo consulta; solo el superadministrador
 	 * lo edita, y el servicio vuelve a comprobarlo.
 	 */
 	private function plans(string $method, string $operationId): void
 	{
 		if ($this->path === '/admin/plans' && $method === 'GET') {
-			$this->render('plans', ['title' => 'Planes', 'plans' => $this->app->read->plans(true)]);
+			$product = $this->app->read->product('adel_pos');
+			$this->render('plans', [
+				'title' => 'Planes',
+				'plans' => $this->app->read->plans(true),
+				// Precio mensual del agregado ADEL POS Cloud, con la versión del catálogo (etapa 6).
+				'addonPrice' => $product['cloud_addon_price'],
+				'productVersion' => (int) $product['row_version'],
+			]);
+			return;
+		}
+		if ($this->path === '/admin/plans/cloud-price' && $method === 'POST') {
+			$this->app->cloud->setAddonPrice($this->actor, $operationId, $_POST);
+			$this->redirect('/admin/plans?notice=cloud-price');
 			return;
 		}
 		if ($this->path === '/admin/plans/new' && $method === 'GET') {
@@ -913,6 +985,8 @@ final class Kernel
 				// Lo que alcanzaría la propagación, para el conteo previo a guardar (docs/PANEL.md, sección 3.6).
 				'propagation' => $this->app->panel->propagationGroups($matches[1]),
 				'examples' => $this->app->panel->propagationExamples($matches[1]),
+				// Quién perdería ADEL POS Cloud si el plan deja de incluirla (contrato §11.5).
+				'cloudHolders' => $this->app->panel->cloudPlanHolders($matches[1]),
 			]);
 			return;
 		}

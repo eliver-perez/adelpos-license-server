@@ -107,6 +107,11 @@ final class DocumentService
 					'plan' => ['name' => $license['plan_name'], 'custom' => (bool) $license['plan_custom']],
 					'limits' => $limits,
 					'features' => $features,
+					// ADEL POS Cloud (etapa 6): su origen y hasta cuándo, sin montos. Sin la función, no aparece.
+					'cloud' =>
+						$license['cloud_source'] === null
+							? null
+							: ['source' => $license['cloud_source'], 'until' => $license['cloud_until']],
 					'reference' => $license['commercial_reference'],
 					'administrative_version' => (int) $license['administrative_version'],
 					'activation_method' => $method,

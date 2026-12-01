@@ -45,6 +45,11 @@ $includesCloud = V::hasOld($formUrl)
 	? V::old('includes_cloud', '', $formUrl) === '1'
 	: (bool) ($plan['includes_cloud'] ?? false);
 $planIncludedCloud = (bool) ($plan['includes_cloud'] ?? false);
+// Vista previa al quitarla (contrato §11.5): las licencias que hoy la tienen por este plan y sus clientes.
+$cloudHolders = $cloudHolders ?? [];
+$cloudCustomers = array_values(array_unique(array_column($cloudHolders, 'customer_name')));
+$cloudImpact = count($cloudHolders) . (count($cloudHolders) === 1 ? ' licencia' : ' licencias') .
+	' de ' . count($cloudCustomers) . (count($cloudCustomers) === 1 ? ' cliente' : ' clientes');
 // Datos para el conteo previo: los cupos actuales del plan y las licencias que la propagación alcanzaría.
 $current = [];
 foreach (array_keys(LicenseTerms::LIMITS) as $limit) {
@@ -188,11 +193,24 @@ $currentJson = json_encode($current, JSON_THROW_ON_ERROR);
 					agregado mensual. Incluirla llega a las licencias existentes solo si eliges «también a las existentes».
 				</div>
 				<?php if ($planIncludedCloud): ?>
-					<label class="form-check mt-2">
-						<input class="form-check-input" type="checkbox" name="confirm_cloud_removal" value="1">
-						Si quito ADEL POS Cloud, entiendo que las licencias de este plan la conservan hasta el vencimiento que
-						tienen y su renovación siguiente ya no la incluye.
-					</label>
+					<div class="note-box mt-3" data-testid="cloud-removal-preview">
+						<p class="mb-2">
+							<strong>Si quitas ADEL POS Cloud:</strong> <?= V::escape($cloudImpact) ?> la tienen hoy por este plan.
+							La conservan hasta el vencimiento que tienen; su renovación siguiente ya no la incluye. Las pruebas,
+							hasta su fin. Queda una alerta por licencia para avisar al cliente.
+						</p>
+						<?php if ($cloudCustomers !== []): ?>
+							<ul class="mb-2">
+								<?php foreach (array_slice($cloudCustomers, 0, 20) as $cloudCustomer): ?>
+									<li><?= V::escape($cloudCustomer) ?></li>
+								<?php endforeach; ?>
+							</ul>
+						<?php endif; ?>
+						<label class="form-check mb-0">
+							<input class="form-check-input" type="checkbox" name="confirm_cloud_removal" value="1">
+							Si la quito, entiendo y confirmo el cambio para esas licencias.
+						</label>
+					</div>
 				<?php endif; ?>
 				<?php if (!$isNew): ?>
 					<div class="section-heading mt-5">

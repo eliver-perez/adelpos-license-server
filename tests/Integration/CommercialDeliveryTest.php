@@ -255,6 +255,18 @@ final class CommercialDeliveryTest extends TestCase
 		// 12:00 UTC del 21 de octubre son las 06:00 en America/Monterrey; seis meses después, la misma hora local.
 		self::assertStringContainsString('Inicio del periodo 21/10/2026 · 06:00 America/Monterrey', $text);
 		self::assertStringContainsString('Actualizaciones hasta 21/04/2027 · 06:00 America/Monterrey', $text);
+		// Sin ADEL POS Cloud, la línea no aparece; con el agregado, su origen y hasta cuándo, sin montos (etapa 6).
+		self::assertStringNotContainsString('ADEL POS Cloud', $text);
+		$this->fixture->toggleCloud($app, $this->license['id']);
+		$text = $normalize(
+			$this->text($app->documents->download($this->actor, $this->publicDocument()['document_id'])['bytes']),
+		);
+		self::assertStringContainsString(
+			'ADEL POS Cloud Agregado mensual, vigente hasta el 21/11/2026 · 06:00 America/Monterrey',
+			$text,
+		);
+		self::assertStringNotContainsString('MXN', $text);
+		$this->fixture->toggleCloud($app, $this->license['id']);
 
 		// Suscripción personalizada de un cliente en otra zona horaria.
 		$customer = $app->catalog->saveCustomer($this->actor, Uuid::create(), null, [

@@ -209,6 +209,13 @@ final class View
 	public static function alertDetail(array $alert): string
 	{
 		$detail = $alert['detail'];
+		if ($alert['alert_type'] === 'cloud_plan_removed') {
+			return 'El plan ' .
+				$detail['plan_name'] .
+				' dejó de incluir ADEL POS Cloud. La licencia la conserva hasta el ' .
+				self::date($detail['until'], $alert['time_zone'] ?? null) .
+				' y su renovación siguiente ya no la incluye. Avisa al cliente.';
+		}
 		if ($alert['alert_type'] === 'transfer_blocked') {
 			return 'La computadora ' .
 				$detail['server_id'] .

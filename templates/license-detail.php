@@ -27,7 +27,8 @@ $notices = [
 	'alert-reviewed' => 'Alerta marcada como revisada.',
 	'transfer-released' =>
 		'Contador de autoservicio liberado. La transferencia quedó confirmada a mano y AD-EL POS puede volver a transferir.',
-	'features' => 'Módulos actualizados. Las computadoras activas reciben la revisión nueva al consultar.',
+	'cloud' => 'Pago del agregado ADEL POS Cloud registrado. La computadora activa recibe la revisión nueva al consultar.',
+	'cloud-remove' => 'Agregado ADEL POS Cloud retirado. La computadora activa recibe la revisión sin la función al consultar.',
 	'reissue' => 'Clave reemplazada. El código anterior ya no sirve para activar ni transferir.',
 	'revoke' => 'Licencia revocada. Cada computadora recibe su cierre al consultar o con su siguiente solicitud.',
 	'release' => 'Computadora retirada. La plaza quedó libre para activar la licencia en otra computadora.',

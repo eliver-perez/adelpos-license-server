@@ -541,6 +541,110 @@ final class ProductionHttpTest extends TestCase
 		self::assertSame(1, (int) $app->db->execute('SELECT COUNT(*) FROM license_unlocks')->fetchColumn());
 	}
 
+	/**
+	 * Las pantallas de ADEL POS Cloud (etapa 6, Fase 6): la sección del detalle muestra solo las acciones que
+	 * aplican y explica por qué no; el precio del catálogo; activar el agregado con su vista previa; y quitarlo con su
+	 * motivo.
+	 */
+	public function testTheAdelPosCloudScreensShowOnlyWhatAppliesAndRecordTheAddon(): void
+	{
+		$app = $this->stack->app;
+		$actor = new \AdelPos\License\Application\Actor(
+			$app->auth->bootstrap('http-cloud@example.test', 'Responsable', 'Synthetic-Http-Only-2026!'),
+			'superadmin',
+		);
+		$app->db->execute('UPDATE admin_users SET mfa_secret_encrypted=? WHERE id=?', [
+			$app->crypto->encrypt('JBSWY3DPEHPK3PXP', 'mfa:' . $actor->id),
+			\AdelPos\License\Domain\Uuid::bytes($actor->id),
+		]);
+		$keys = $this->fixture->signingKeys();
+		$keys->generate('http-cloud', 'license');
+		$keys->activate('http-cloud', 'Isolated test setup');
+		$customer = $app->catalog->saveCustomer($actor, \AdelPos\License\Domain\Uuid::create(), null, [
+			'name' => 'Restaurante con nube',
+			'contact_name' => 'Contacto',
+			'email' => '',
+			'state' => 'active',
+		]);
+		$issue = function (string $type) use ($app, $actor, $customer): string {
+			$issued = $app->licenses->issue($actor, \AdelPos\License\Domain\Uuid::create(), [
+				'customer_id' => $customer['id'],
+				'product_id' => 'adel_pos',
+				...MySqlFixture::terms($type),
+			]);
+			(new \AdelPos\License\Tests\Installation($app))->activate($issued['secret']);
+			return $issued['id'];
+		};
+		$perpetual = $issue('perpetual');
+		$trial = $issue('trial');
+		$token = $app->sessions->create('authenticated', $actor->id);
+		$headers = ['Content-Type: application/x-www-form-urlencoded', 'Cookie: __Host-license_admin=' . $token];
+		$csrf = $app->sessions->csrf($token);
+		$get = fn(string $path): array => $this->stack->request($path, '', 'GET', $headers);
+		$post = fn(string $path, array $values): array => $this->stack->request(
+			$path,
+			http_build_query(['csrf' => $csrf, 'operation_id' => \AdelPos\License\Domain\Uuid::create()] + $values),
+			'POST',
+			$headers,
+		);
+		$text = fn(array $response): string => (string) preg_replace('/\s+/u', ' ', $response['body']);
+		$version = fn(string $id): int => (int) $app->read->license($id, 1, 'summary')['row_version'];
+		// Sin agregado: «No la tiene», con la acción para activarlo y sin la de quitarlo.
+		$section = $text($get('/admin/licenses/' . $perpetual . '?section=cloud'));
+		self::assertStringContainsString('No la tiene', $section);
+		self::assertStringContainsString('Activar agregado', $section);
+		self::assertStringNotContainsString('Quitar agregado', $section);
+		self::assertStringContainsString('sin precio en el catálogo', $section);
+		// En una prueba no se muestra, y se explica por qué; si se intenta por otra vía, también.
+		$trialSection = $text($get('/admin/licenses/' . $trial . '?section=cloud'));
+		self::assertStringContainsString('Una prueba la tiene solo si su plan la incluye', $trialSection);
+		self::assertStringNotContainsString('Activar agregado', $trialSection);
+		$refused = $get('/admin/licenses/' . $trial . '/cloud');
+		self::assertSame(422, $refused['status']);
+		self::assertStringContainsString('Una prueba nunca tiene el agregado', $text($refused));
+		// El precio mensual del agregado, en el catálogo.
+		$price = $post('/admin/plans/cloud-price', ['cloud_addon_price' => '300', 'version' => 1]);
+		self::assertContains($price['status'], [302, 303], $price['body']);
+		$plans = $text($get('/admin/plans?notice=cloud-price'));
+		self::assertStringContainsString('Precio del agregado guardado', $plans);
+		self::assertStringContainsString('value="300.00"', $plans);
+		// La vista previa: en una perpetua, el mes completo.
+		$preview = $text($get('/admin/licenses/' . $perpetual . '/cloud'));
+		self::assertStringContainsString('Activar el agregado ADEL POS Cloud', $preview);
+		self::assertMatchesRegularExpression('/data-testid="suggested">\$300\.00 MXN/', $preview);
+		$paid = $post('/admin/licenses/' . $perpetual . '/cloud', [
+			'version' => $version($perpetual),
+			'amount' => '300',
+		]);
+		self::assertContains($paid['status'], [302, 303], $paid['body']);
+		$section = $text($get('/admin/licenses/' . $perpetual . '?section=cloud&notice=cloud'));
+		self::assertStringContainsString('Agregado mensual', $section);
+		self::assertStringContainsString('Registrar pago del agregado', $section);
+		self::assertStringNotContainsString('Activar agregado', $section);
+		self::assertStringContainsString('Quitar agregado', $section);
+		self::assertStringContainsString('Pago del agregado', $section);
+		// Quitarlo pide el motivo; con él, se quita y queda en el historial.
+		$missing = $post('/admin/licenses/' . $perpetual . '/cloud-remove', [
+			'version' => $version($perpetual),
+			'reason' => '',
+			'form_origin' => '/admin/licenses/' . $perpetual . '/cloud-remove',
+		]);
+		self::assertSame(422, $missing['status']);
+		self::assertStringContainsString('Escribe el motivo', $text($missing));
+		$removed = $post('/admin/licenses/' . $perpetual . '/cloud-remove', [
+			'version' => $version($perpetual),
+			'reason' => 'El cliente ya no la usa',
+		]);
+		self::assertContains($removed['status'], [302, 303], $removed['body']);
+		$section = $text($get('/admin/licenses/' . $perpetual . '?section=cloud'));
+		self::assertStringContainsString('No la tiene', $section);
+		self::assertStringContainsString('Agregado retirado', $section);
+		self::assertStringContainsString('El cliente ya no la usa', $section);
+		// La lista filtra por ADEL POS Cloud.
+		self::assertStringContainsString('2 licencias', $text($get('/admin/licenses?cloud=none')));
+		self::assertStringContainsString('No hay licencias para mostrar', $text($get('/admin/licenses?cloud=addon')));
+	}
+
 	public function testProductionCookiesBrandAssetsAndAccessControls(): void
 	{
 		$login = $this->stack->request('/login', '', 'GET');

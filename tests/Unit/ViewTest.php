@@ -104,6 +104,25 @@ final class ViewTest extends TestCase
 				],
 			]),
 		);
+		// El aviso de ADEL POS Cloud (etapa 6), con la fecha hasta la que la conserva en la zona del cliente.
+		self::assertSame(
+			'Avisar al cliente: ADEL POS Cloud deja de estar incluida',
+			View::alertType('cloud_plan_removed'),
+		);
+		self::assertSame(
+			'El plan Plan premium dejó de incluir ADEL POS Cloud. La licencia la conserva hasta el 16/12/2026 · 10:00 ' .
+				'America/Monterrey y su renovación siguiente ya no la incluye. Avisa al cliente.',
+			View::alertDetail([
+				'alert_type' => 'cloud_plan_removed',
+				'attempts' => 1,
+				'time_zone' => 'America/Monterrey',
+				'detail' => [
+					'plan_id' => 'premium',
+					'plan_name' => 'Plan premium',
+					'until' => '2026-12-16T16:00:00.000000Z',
+				],
+			]),
+		);
 	}
 
 	public function testPanelHelpersOfTheDefinitiveDesign(): void

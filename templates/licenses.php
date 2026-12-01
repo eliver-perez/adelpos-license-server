@@ -5,6 +5,9 @@ use AdelPos\License\Http\View as V;
 // Lista de licencias (docs/PANEL.md, sección 3.2): búsqueda, filtros, orden y paginación.
 $crumbs = [['Licencias', null]];
 $typeNames = ['subscription' => 'Suscripción', 'perpetual' => 'Perpetua', 'trial' => 'Prueba'];
+// «Con ADEL POS Cloud» (etapa 6): por plan, como agregado o sin ella.
+$cloudNames = ['plan' => 'Por plan', 'addon' => 'Agregado', 'none' => 'Sin ella'];
+$cloudFilter = $filters['cloud'] ?? '';
 $sortNames = [
 	'created_desc' => 'Alta: más reciente',
 	'created_asc' => 'Alta: más antigua',
@@ -64,6 +67,15 @@ $resultLabel = $listing['total'] === 1 ? '1 licencia' : $listing['total'] . ' li
 						value="<?= V::escape($plan['plan_id']) ?>"
 						<?= $filters['plan'] === $plan['plan_id'] ? 'selected' : '' ?>
 					><?= V::escape($plan['display_name']) ?></option>
+				<?php endforeach; ?>
+			</select>
+		</div>
+		<div>
+			<label for="cloud" class="form-label">Con ADEL POS Cloud</label>
+			<select name="cloud" id="cloud" class="form-select">
+				<option value="">Todas</option>
+				<?php foreach ($cloudNames as $value => $label): ?>
+					<option value="<?= $value ?>" <?= $cloudFilter === $value ? 'selected' : '' ?>><?= $label ?></option>
 				<?php endforeach; ?>
 			</select>
 		</div>
@@ -153,6 +165,9 @@ $resultLabel = $listing['total'] === 1 ? '1 licencia' : $listing['total'] . ' li
 								<?= V::escape($license['plan_name']) ?>
 								<?php if ($license['plan_custom']): ?>
 									<span class="tag">Personalizada</span>
+								<?php endif; ?>
+								<?php if ($license['cloud_source'] !== null): ?>
+									<span class="tag" data-testid="cloud-tag">ADEL POS Cloud</span>
 								<?php endif; ?>
 								<small class="cell-sub"><?= V::escape(V::limits($license)) ?></small>
 							</td>

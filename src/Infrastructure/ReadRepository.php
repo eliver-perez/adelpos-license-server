@@ -236,6 +236,7 @@ final class ReadRepository
 	/** Secciones del detalle de una licencia (docs/PANEL.md, sección 3.3). */
 	public const LICENSE_SECTIONS = [
 		'summary' => 'Resumen',
+		'cloud' => 'ADEL POS Cloud',
 		'payments' => 'Pagos',
 		'computers' => 'Computadoras y transferencias',
 		'revisions' => 'Revisiones firmadas',
@@ -440,6 +441,27 @@ final class ReadRepository
 					ORDER BY a.sequence DESC
 					LIMIT 100",
 				[strtolower($id)],
+			);
+		}
+		if ($all || $section === 'cloud') {
+			// ADEL POS Cloud (etapa 6): si el plan la incluye hoy, el precio del agregado y el historial de la función,
+			// con el monto del pago del agregado cuando lo hubo.
+			$license['plan_includes_cloud'] = (bool) $this->db
+				->execute('SELECT includes_cloud FROM plans WHERE plan_id=?', [$license['plan_id']])
+				->fetchColumn();
+			$license['cloud_addon_price'] = $this->db
+				->execute('SELECT cloud_addon_price FROM products WHERE product_id=?', [$license['product_id']])
+				->fetchColumn();
+			$license['cloud_events'] = $this->db->all(
+				'SELECT e.cause,e.before_source,e.before_until,e.after_source,e.after_until,e.after_grace_days,e.reason,
+						e.created_at,u.display_name AS actor_name,p.amount
+					FROM license_cloud_events e
+					LEFT JOIN admin_users u ON u.id=e.admin_id
+					LEFT JOIN license_payments p ON p.payment_id=e.payment_id
+					WHERE e.license_id=?
+					ORDER BY e.created_at DESC,e.event_id
+					LIMIT 100',
+				[$bytes],
 			);
 		}
 		return $license;

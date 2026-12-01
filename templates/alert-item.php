@@ -5,7 +5,9 @@ use AdelPos\License\Http\View as V;
 // Las fechas van en la zona horaria del cliente de la licencia.
 $alertReviewed = $alert['reviewed_at'] !== null;
 $alertZone = $alert['time_zone'] ?? null;
-$alertLicenseUrl = '/admin/licenses/' . $alert['license_text'] . '?section=computers';
+// La sección de la licencia donde se ve lo que pasó: ADEL POS Cloud o computadoras y transferencias.
+$alertSection = $alert['alert_type'] === 'cloud_plan_removed' ? 'cloud' : 'computers';
+$alertLicenseUrl = '/admin/licenses/' . $alert['license_text'] . '?section=' . $alertSection;
 $alertReviewUrl = '/admin/alerts/' . $alert['id_text'] . '/review';
 $alertState = $alertReviewed ? 'Revisada' : 'Sin revisar';
 $alertReview = '';

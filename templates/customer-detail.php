@@ -1,5 +1,6 @@
 <?php
 use AdelPos\License\Application\Payments;
+use AdelPos\License\Domain\CloudState;
 use AdelPos\License\Http\View as V;
 
 // Detalle del cliente (docs/PANEL.md, sección 3.5): sus datos, todas sus licencias con su estado y su
@@ -90,6 +91,7 @@ foreach ($payments as $payment) {
 						<th>Plan y cupos</th>
 						<th>Estado</th>
 						<th>Vencimiento</th>
+						<th>ADEL POS Cloud</th>
 						<th>Computadora activa</th>
 					</tr>
 				</thead>
@@ -116,6 +118,9 @@ foreach ($payments as $payment) {
 							</td>
 							<td data-label="Estado"><?= V::stateBadge($license['state'], $license['license_type']) ?></td>
 							<td data-label="Vencimiento"><?= V::escape($expiry) ?></td>
+							<td data-label="ADEL POS Cloud" data-testid="customer-cloud">
+								<?= V::badge(CloudState::LABELS[$license['cloud_state']], CloudState::TONES[$license['cloud_state']]) ?>
+							</td>
 							<td data-label="Computadora activa" class="mono">
 								<?= V::escape($license['active_server'] === null ? 'Ninguna' : V::shortId($license['active_server'])) ?>
 							</td>

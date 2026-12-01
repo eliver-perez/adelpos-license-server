@@ -151,6 +151,22 @@ $months = [
 			</table>
 		</div>
 	<?php endif; ?>
+	<h3 class="h6 mt-4" id="cloud-due-title">Agregados ADEL POS Cloud que vencen en 7 días</h3>
+	<?php if ($cloudDue === []): ?>
+		<p class="text-secondary mb-0" data-testid="cloud-due-empty">Ningún agregado vence en los próximos 7 días.</p>
+	<?php else: ?>
+		<ul class="plain-list mb-0" data-testid="cloud-due" aria-labelledby="cloud-due-title">
+			<?php foreach ($cloudDue as $license): ?>
+				<?php $cloudDueText = V::date($license['cloud_until'], $license['time_zone']); ?>
+				<li>
+					<a class="text-link" href="/admin/licenses/<?= V::escape($license['id_text']) ?>?section=cloud">
+						<?= V::escape($license['customer_name']) ?>
+					</a>
+					<span><?= V::escape(V::daysLeft((int) $license['days_left'])) ?> · <?= V::escape($cloudDueText) ?></span>
+				</li>
+			<?php endforeach; ?>
+		</ul>
+	<?php endif; ?>
 </section>
 <div class="row g-4 mt-1">
 	<div class="col-xl-5">

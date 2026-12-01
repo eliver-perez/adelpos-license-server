@@ -448,6 +448,10 @@ const future = (days) => new Date(Date.now() + days * 86400000).toISOString().sl
 		// Desbloqueo de hora (etapa 6, Fase 4): la confirmación, la descarga del archivo y su sección del detalle.
 		const unlockURL = await require('./unlock-panel.cjs')({ page, secret, freshCode, screenshot });
 
+		// ADEL POS Cloud (etapa 6): precio del agregado, sección de la licencia, activar y quitar el agregado, filtro,
+		// cliente y la casilla del plan con su vista previa.
+		await require('./cloud-panel.cjs')({ page, screenshot });
+
 		for (const route of [
 			'/admin/customers',
 			'/admin/products',
