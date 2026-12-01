@@ -253,6 +253,35 @@ final class OfflineTest extends TestCase
 		self::assertSame(1, $this->rowCount('license_requests'));
 	}
 
+	public function testReusedRequestIdIsAConflictBeforeTheSignatureIsVerified(): void
+	{
+		// Contrato §8.7: un request_id ya usado con otro contenido es un conflicto, aunque la firma no verifique.
+		$envelope = $this->envelope();
+		$requestId = OfflineRequest::verify($envelope)['payload']['request_id'];
+		$this->import($envelope);
+		$outer = json_decode($this->envelope(changes: ['request_id' => $requestId, 'app_version' => '9.9.9']), true);
+		$outer['signature_b64u'] = Protocol::encode(str_repeat("\0", 64));
+		try {
+			$this->import(Protocol::json($outer));
+			self::fail('Reused request_id accepted');
+		} catch (Problem $error) {
+			self::assertSame(409, $error->status);
+		}
+		// Con un request_id nuevo, la misma firma inválida sí se rechaza por la firma.
+		$outer = json_decode($this->envelope(), true);
+		$outer['signature_b64u'] = Protocol::encode(str_repeat("\0", 64));
+		try {
+			$this->import(Protocol::json($outer));
+			self::fail('Bad signature accepted');
+		} catch (Problem $error) {
+			self::assertSame(401, $error->status);
+		}
+		// El mismo archivo otra vez es el mismo: no es un conflicto.
+		$this->import($envelope);
+		self::assertSame(1, $this->rowCount('license_requests'));
+		self::assertSame(1, $this->rowCount('offline_requests'));
+	}
+
 	public function testApprovalIsIdempotentAndOppositeOrSecondDecisionCannotChangeIt(): void
 	{
 		$id = $this->import($this->envelope());

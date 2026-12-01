@@ -94,7 +94,7 @@ final class ActivationsTest extends TestCase
 			'challenge_id' => $challenge['challenge_id'],
 			'app_version' => '1.0.0',
 		];
-		if ($action === 'activate') {
+		if (in_array($action, ['activate', 'transfer'], true)) {
 			$input += [
 				'license_key' => $this->issued['secret'],
 				'installation_public_key' => $device['public'],
@@ -459,6 +459,87 @@ final class ActivationsTest extends TestCase
 			['revoked', 'revoked', 3],
 			[$third['license_status'], $third['status_reason'], $third['license_revision']],
 		);
+	}
+
+	public function testReusedRequestIdWithAnotherValidChallengeIsAConflictWithoutConsumingIt(): void
+	{
+		// G-1 (contrato §8.7): el mismo request_id con otro desafío, válido y bien firmado, responde 409
+		// REQUEST_CONFLICT sin verificar la prueba, sin consumir el desafío nuevo y sin guardar otra respuesta.
+		$second = $this->device();
+		$cases = [
+			['activate', null, null],
+			['refresh', null, 'first'],
+			['transfer', $second, null],
+			['deactivate', $second, 'second'],
+		];
+		$activations = [];
+		foreach ($cases as [$action, $device, $activation]) {
+			$activationId = $activation === null ? null : $activations[$activation];
+			$original = $this->request($action, $device, $activationId);
+			$response = $this->app->activations->execute($action, $original);
+			self::assertSame(200, $response->status, $action . ': ' . $response->body);
+			if ($action === 'activate') {
+				$activations['first'] = $this->payload($response)['activation_id'];
+			}
+			if ($action === 'transfer') {
+				$activations['second'] = $this->payload($response)['activation_id'];
+			}
+			$requests = (int) $this->app->db->execute('SELECT COUNT(*) FROM license_requests')->fetchColumn();
+			$events = (int) $this->app->db->execute('SELECT COUNT(*) FROM audit_events')->fetchColumn();
+			// Otro desafío de la misma acción e instalación, con su prueba correcta, y el request_id anterior.
+			$reused = $this->request($action, $device, $activationId);
+			$fresh = $reused['request_id'];
+			$reused['request_id'] = $original['request_id'];
+			try {
+				$this->app->activations->execute($action, $reused);
+				self::fail($action . ': reused request_id accepted');
+			} catch (ApiProblem $error) {
+				self::assertSame(['REQUEST_CONFLICT', 409], [$error->errorCode, $error->status], $action);
+			}
+			// El desafío nuevo sigue disponible y no se guardó ninguna respuesta ni evento.
+			$challenge = $this->app->db->one('SELECT consumed_at FROM activation_challenges WHERE challenge_id=?', [
+				Uuid::bytes($reused['challenge_id']),
+			]);
+			self::assertNull($challenge['consumed_at'], $action);
+			self::assertSame(
+				[$requests, $events],
+				[
+					(int) $this->app->db->execute('SELECT COUNT(*) FROM license_requests')->fetchColumn(),
+					(int) $this->app->db->execute('SELECT COUNT(*) FROM audit_events')->fetchColumn(),
+				],
+				$action,
+			);
+			// Un reintento idéntico sigue recibiendo la respuesta guardada, byte por byte.
+			self::assertSame(
+				$response->body,
+				$this->app->activations->execute($action, array_reverse($original, true))->body,
+				$action,
+			);
+			// Con un request_id nuevo, el mismo desafío se usa normalmente.
+			$reused['request_id'] = $fresh;
+			self::assertSame(200, $this->app->activations->execute($action, $reused)->status, $action);
+			$consumed = $this->app->db->one(
+				'SELECT consumed_request_id FROM activation_challenges WHERE challenge_id=?',
+				[Uuid::bytes($reused['challenge_id'])],
+			);
+			self::assertSame(Uuid::bytes($fresh), $consumed['consumed_request_id'], $action);
+		}
+	}
+
+	public function testReusedRequestIdIsAConflictEvenWithAProofThatDoesNotVerify(): void
+	{
+		$original = $this->request();
+		$this->payload($this->app->activations->execute('activate', $original));
+		$reused = $this->request();
+		$reused['request_id'] = $original['request_id'];
+		// Una prueba que no verifica: el conflicto se decide antes, sin mirarla.
+		$reused['proof'] = Protocol::encode(str_repeat("\1", 64));
+		try {
+			$this->app->activations->execute('activate', $reused);
+			self::fail('Reused request_id accepted');
+		} catch (ApiProblem $error) {
+			self::assertSame(['REQUEST_CONFLICT', 409], [$error->errorCode, $error->status]);
+		}
 	}
 
 	public function testIdenticalReplaySurvivesChallengeCleanupAndCredentialRetirement(): void
@@ -1119,10 +1200,19 @@ final class ActivationsTest extends TestCase
 	{
 		$this->race(true);
 	}
-	private function race(bool $duplicate): void
+	public function testTwoProcessesReusingARequestIdWithAnotherChallengeGetOneConflict(): void
+	{
+		// G-1 con dos procesos a la vez: el segundo encuentra el request_id dentro de la transacción del primero.
+		$this->race(false, true);
+	}
+	private function race(bool $duplicate, bool $reused = false): void
 	{
 		$first = $this->request();
-		$inputs = [$first, $duplicate ? $first : $this->request('activate', $this->device())];
+		$second = $duplicate ? $first : $this->request('activate', $reused ? $this->device : $this->device());
+		if ($reused) {
+			$second['request_id'] = $first['request_id'];
+		}
+		$inputs = [$first, $second];
 		$workers = [];
 		$files = [];
 		$owner = $this->fixture->owner;
@@ -1174,6 +1264,23 @@ final class ActivationsTest extends TestCase
 			$statuses = array_column($results, 'status');
 			sort($statuses);
 			self::assertSame($duplicate ? [200, 200] : [200, 409], $statuses);
+			if ($reused) {
+				$codes = array_map(
+					fn(array $result): ?string => json_decode($result['body'], true)['error']['code'] ?? null,
+					$results,
+				);
+				$sorted = $codes;
+				sort($sorted);
+				self::assertSame([null, 'REQUEST_CONFLICT'], $sorted);
+				// Cualquiera de los dos puede llegar primero: el desafío del que recibió el conflicto queda sin usar.
+				foreach ($inputs as $position => $input) {
+					$challenge = $this->app->db->one(
+						'SELECT consumed_at FROM activation_challenges WHERE challenge_id=?',
+						[Uuid::bytes($input['challenge_id'])],
+					);
+					self::assertSame($codes[$position] === null, $challenge['consumed_at'] !== null);
+				}
+			}
 			if ($duplicate) {
 				self::assertSame($results[0]['body'], $results[1]['body']);
 			}

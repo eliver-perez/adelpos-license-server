@@ -34,6 +34,7 @@ $crumbs = $crumbs ?? [['Licencias', null], [$title, null]];
 $showIssue = $actor !== null && $actor->canWrite() && $path !== '/admin/licenses/new';
 // Mensaje de un formulario que no se pudo completar y volvió a su pantalla con lo escrito.
 $formError = V::formError();
+$conflictChanges = V::conflict();
 ?>
 <!doctype html>
 <html lang="es">
@@ -167,6 +168,22 @@ $formError = V::formError();
 					<?php if ($formError !== ''): ?>
 						<div class="alert alert-danger" role="alert" data-testid="form-error">
 							<strong>No se pudo completar.</strong> <?= V::escape($formError) ?>
+							<?php if ($conflictChanges !== []): ?>
+								<p class="mb-1 mt-2"><strong>Qué cambió mientras editabas:</strong></p>
+								<ul class="mb-0" data-testid="form-conflict">
+									<?php foreach ($conflictChanges as $change): ?>
+										<?php $changeNote = trim((string) $change['note']); ?>
+										<li>
+											<?= V::escape(V::action($change['operation'])) ?>
+											· <?= V::escape(V::date($change['occurred_at'])) ?>
+											· <?= V::escape($change['actor_name'] ?? 'Sistema') ?>
+											<?php if ($changeNote !== ''): ?>
+												· <?= V::escape($changeNote) ?>
+											<?php endif; ?>
+										</li>
+									<?php endforeach; ?>
+								</ul>
+							<?php endif; ?>
 						</div>
 					<?php endif; ?>
 					<?= $content ?>

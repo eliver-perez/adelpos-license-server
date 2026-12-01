@@ -490,4 +490,72 @@ final class ReadRepository
 		unset($user);
 		return $users;
 	}
+	/**
+	 * Lo que otro administrador guardó después de la versión que vio un formulario (Problem::stale): cada cambio
+	 * con su fecha, quién lo hizo, la operación y su nota. Lo muestra el panel al volver a pintar el formulario
+	 * con lo escrito, para que se confirme otra vez sabiendo qué cambió.
+	 *
+	 * @param array{subject: string, id: string, seen: int, current: int} $conflict
+	 * @return list<array{occurred_at: string, actor_name: ?string, operation: string, note: string}>
+	 */
+	public function changesSince(array $conflict): array
+	{
+		$seen = $conflict['seen'];
+		$count = max(1, min(20, $conflict['current'] - $seen));
+		if ($conflict['subject'] === 'license') {
+			// El historial de la licencia guarda la versión de cada cambio.
+			return $this->db->all(
+				'SELECT c.created_at AS occurred_at,u.display_name AS actor_name,c.action AS operation,
+						c.reason AS note
+					FROM license_changes c
+					LEFT JOIN admin_users u ON u.id=c.admin_id
+					WHERE c.license_id=? AND c.version>?
+					ORDER BY c.version
+					LIMIT 20',
+				[Uuid::bytes($conflict['id']), $seen],
+			);
+		}
+		if ($conflict['subject'] === 'administrative') {
+			return $this->db->all(
+				"SELECT c.created_at AS occurred_at,u.display_name AS actor_name,
+						CONCAT('license.administrative.',c.field_name) AS operation,c.new_value AS note
+					FROM license_administrative_changes c
+					LEFT JOIN admin_users u ON u.id=c.admin_id
+					WHERE c.license_id=? AND c.version>?
+					ORDER BY c.version,c.field_name
+					LIMIT 20",
+				[Uuid::bytes($conflict['id']), $seen],
+			);
+		}
+		// Planes, clientes y productos: cada cambio de su versión es un evento de la auditoría.
+		$operations =
+			[
+				'plan' => ['plan.updated', 'plan.archived', 'plan.restored'],
+				'customer' => ['customer.updated'],
+				'product' => ['product.updated'],
+			][$conflict['subject']] ?? throw new \InvalidArgumentException('Unknown conflict subject.');
+		$events = $this->db->all(
+			'SELECT a.occurred_at,u.display_name AS actor_name,a.operation,a.payload_json
+				FROM audit_events a
+				LEFT JOIN admin_users u ON u.id=a.actor_id
+				WHERE a.target_type=? AND a.target_id=? AND a.operation IN (' .
+				implode(',', array_fill(0, count($operations), '?')) .
+				')
+				ORDER BY a.sequence DESC
+				LIMIT ' .
+				$count,
+			[$conflict['subject'], $conflict['id'], ...$operations],
+		);
+		$changes = [];
+		foreach (array_reverse($events) as $event) {
+			$payload = json_decode($event['payload_json'], true);
+			$changes[] = [
+				'occurred_at' => $event['occurred_at'],
+				'actor_name' => $event['actor_name'],
+				'operation' => $event['operation'],
+				'note' => is_array($payload) && is_string($payload['reason'] ?? null) ? $payload['reason'] : '',
+			];
+		}
+		return $changes;
+	}
 }

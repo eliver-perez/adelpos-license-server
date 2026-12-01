@@ -975,7 +975,13 @@ final class CommercialService
 		}
 		$license = $this->db->one('SELECT * FROM licenses WHERE license_id=? FOR UPDATE', [$bytes]);
 		if ((int) $license['row_version'] !== $version) {
-			throw new Problem('Otro operador cambió la licencia. Recarga su detalle.', 409);
+			throw Problem::stale(
+				'Otro administrador cambió la licencia mientras la editabas.',
+				'license',
+				$licenseId,
+				$version,
+				(int) $license['row_version'],
+			);
 		}
 		return $license;
 	}

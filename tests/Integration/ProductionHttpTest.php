@@ -142,7 +142,8 @@ final class ProductionHttpTest extends TestCase
 
 	/**
 	 * Un formulario rechazado vuelve a su pantalla en la misma respuesta (etapa 5; docs/PANEL.md, sección 7):
-	 * con 422, el mensaje y lo escrito, sin contraseñas ni códigos; con 409, los datos actuales sin lo escrito;
+	 * con 422, el mensaje y lo escrito, sin contraseñas ni códigos; con un conflicto con el cambio de otro
+	 * administrador (409), los datos actuales, lo escrito y qué cambió, para confirmar otra vez (etapa 6, 1.4);
 	 * sin la pantalla de origen, la página de error de siempre.
 	 */
 	public function testRejectedFormsComeBackToTheirScreenWithWhatWasTyped(): void
@@ -193,12 +194,79 @@ final class ProductionHttpTest extends TestCase
 		self::assertMatchesRegularExpression('/value="America\/Tijuana"\s+selected/', $rejected['body']);
 		self::assertStringNotContainsString('Nunca-Se-Devuelve-2026', $rejected['body']);
 		self::assertSame('Cliente original', $app->read->customer($customer['id'])['display_name']);
-		// Un conflicto (otro administrador guardó antes) muestra los datos actuales, sin lo escrito.
-		$conflict = $post(['version' => '7', 'email' => ''] + $form);
+		// Otro administrador guarda un cambio del cliente mientras el formulario (versión 1) sigue abierto.
+		$app->catalog->saveCustomer($actor, \AdelPos\License\Domain\Uuid::create(), $customer['id'], [
+			'version' => '1',
+			'name' => 'Cambio del otro',
+			'contact_name' => 'Contacto',
+			'email' => '',
+			'state' => 'active',
+		]);
+		// El conflicto (etapa 6, 1.4) vuelve con lo escrito, dice qué cambió y pide confirmar otra vez.
+		$conflict = $post(['email' => 'escrito@example.test'] + $form);
 		self::assertSame(409, $conflict['status']);
-		self::assertStringContainsString('Otro operador cambió el cliente', $conflict['body']);
-		self::assertStringContainsString('value="Cliente original"', $conflict['body']);
-		self::assertStringNotContainsString('Nombre escrito', $conflict['body']);
+		self::assertStringContainsString(
+			'Otro administrador cambió el cliente mientras lo editabas.',
+			$conflict['body'],
+		);
+		self::assertStringContainsString('vuelve a confirmar', $conflict['body']);
+		self::assertMatchesRegularExpression(
+			'/data-testid="form-conflict"> <li> Cliente actualizado · \d{2}\/\d{2}\/\d{4} · \d{2}:\d{2} ' .
+				'America\/Monterrey · Responsable <\/li> <\/ul>/u',
+			(string) preg_replace('/\s+/u', ' ', $conflict['body']),
+		);
+		self::assertStringContainsString('value="Nombre escrito &lt;b&gt;a mano&lt;/b&gt;"', $conflict['body']);
+		self::assertStringContainsString('value="escrito@example.test"', $conflict['body']);
+		self::assertStringContainsString('name="version" value="2"', $conflict['body']);
+		self::assertStringNotContainsString('Nunca-Se-Devuelve-2026', $conflict['body']);
+		// Nada se guardó encima del cambio del otro.
+		self::assertSame('Cambio del otro', $app->read->customer($customer['id'])['display_name']);
+		// Confirmar otra vez, con la versión nueva que trae el formulario, guarda lo escrito.
+		$confirmed = $post(
+			[
+				'version' => '2',
+				'operation_id' => \AdelPos\License\Domain\Uuid::create(),
+				'email' => 'escrito@example.test',
+			] + $form,
+		);
+		self::assertContains($confirmed['status'], [302, 303], $confirmed['body']);
+		self::assertSame('Nombre escrito <b>a mano</b>', $app->read->customer($customer['id'])['display_name']);
+		// Lo mismo con una licencia: otro administrador edita su periodo inicial mientras otro lo tiene abierto.
+		$license = $app->licenses->issue($actor, \AdelPos\License\Domain\Uuid::create(), [
+			'customer_id' => $customer['id'],
+			'product_id' => 'adel_pos',
+			...\AdelPos\License\Tests\MySqlFixture::terms('perpetual'),
+			'reason' => 'Conflicto',
+		]);
+		$app->commercial->editInitialTerms($actor, \AdelPos\License\Domain\Uuid::create(), $license['id'], [
+			'version' => '1',
+			'license_type' => 'perpetual',
+			'updates_months' => '12',
+			'plan_id' => 'elemental',
+			'reason' => 'Cambio del otro administrador',
+		]);
+		$terms = $this->stack->request(
+			'/admin/licenses/' . $license['id'] . '/terms',
+			http_build_query([
+				'csrf' => $form['csrf'],
+				'operation_id' => \AdelPos\License\Domain\Uuid::create(),
+				'form_origin' => '/admin/licenses/' . $license['id'] . '/terms',
+				'version' => '1',
+				'license_type' => 'perpetual',
+				'updates_months' => '0',
+				'plan_id' => 'premium',
+				'reason' => 'Nota escrita por mí',
+			]),
+			'POST',
+			$headers,
+		);
+		self::assertSame(409, $terms['status']);
+		self::assertStringContainsString('Otro administrador cambió la licencia mientras la editabas.', $terms['body']);
+		self::assertStringContainsString('Periodo inicial editado', $terms['body']);
+		self::assertStringContainsString('Cambio del otro administrador', $terms['body']);
+		self::assertStringContainsString('Nota escrita por mí', $terms['body']);
+		self::assertStringContainsString('name="version" value="2"', $terms['body']);
+		self::assertSame(12, (int) $app->read->license($license['id'])['updates_months']);
 		// La identidad no se confirmó (401): vuelve a su pantalla con el mensaje, sin ninguna contraseña.
 		$identity = $this->stack->request(
 			'/admin/security',

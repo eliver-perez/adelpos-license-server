@@ -21,6 +21,24 @@ final class Database
 		return new self(new PDO($config->get('DB_DSN'), $config->get('DB_USER'), $config->get('DB_PASSWORD')));
 	}
 
+	/**
+	 * Código de error de MySQL de una excepción de PDO (por ejemplo, 1045 si rechazó la contraseña o 2002 si no
+	 * se pudo conectar), o 0 si no tiene. Al conectar, PDO lo pone en el código de la excepción; en una
+	 * consulta, en errorInfo.
+	 */
+	public static function errorCode(\PDOException $error): int
+	{
+		if (isset($error->errorInfo[1]) && is_int($error->errorInfo[1])) {
+			return $error->errorInfo[1];
+		}
+		if (is_int($error->getCode()) && $error->getCode() > 0) {
+			return $error->getCode();
+		}
+		return preg_match('/\A\s*SQLSTATE\[[0-9A-Z]{5}\] \[(\d{4})\]/', $error->getMessage(), $match) === 1
+			? (int) $match[1]
+			: 0;
+	}
+
 	public function execute(string $sql, array $parameters = []): \PDOStatement
 	{
 		$statement = $this->pdo->prepare($sql);

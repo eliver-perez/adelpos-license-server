@@ -85,7 +85,13 @@ final class PlanService
 					$this->db->one('SELECT * FROM plans WHERE plan_id=? FOR UPDATE', [$planId]) ??
 					throw new Problem('No se encontró el plan.', 404);
 				if ((int) $plan['row_version'] !== $version) {
-					throw new Problem('Otro administrador cambió el plan. Recarga su detalle.', 409);
+					throw Problem::stale(
+						'Otro administrador cambió el plan mientras lo editabas.',
+						'plan',
+						$planId,
+						$version,
+						(int) $plan['row_version'],
+					);
 				}
 				$changes = self::changes($plan, $values);
 				if ($changes === []) {
@@ -145,7 +151,13 @@ final class PlanService
 					$this->db->one('SELECT * FROM plans WHERE plan_id=? FOR UPDATE', [$planId]) ??
 					throw new Problem('No se encontró el plan.', 404);
 				if ((int) $plan['row_version'] !== $version) {
-					throw new Problem('Otro administrador cambió el plan. Recarga su detalle.', 409);
+					throw Problem::stale(
+						'Otro administrador cambió el plan mientras lo editabas.',
+						'plan',
+						$planId,
+						$version,
+						(int) $plan['row_version'],
+					);
 				}
 				if ($plan['state'] === $state) {
 					throw new Problem($state === 'archived' ? 'El plan ya está archivado.' : 'El plan ya se ofrece.');

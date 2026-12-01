@@ -60,7 +60,10 @@ final class Kernel
 	 * (docs/PANEL.md, sección 7; DECISIONS.md, sección 18, Fase 1, n.º 7):
 	 *
 	 * - 422 (un dato) o 401 (la identidad): con lo escrito, sin contraseñas ni códigos;
-	 * - 409 (otro administrador cambió algo): con los datos actuales y sin lo escrito, para no pisar el cambio.
+	 * - 409 porque otro administrador guardó un cambio mientras se editaba (Problem::stale): con los datos
+	 *   actuales, lo escrito (sin contraseñas, códigos ni casillas de confirmación) y la lista de lo que cambió. El
+	 *   formulario lleva la versión nueva: guardarlo es confirmar otra vez, sabiendo qué cambió (etapa 6, 1.4);
+	 * - cualquier otro 409: con los datos actuales y sin lo escrito.
 	 *
 	 * El formulario trae la dirección de su pantalla (form_origin, de View::fields). La pantalla se vuelve a
 	 * pintar en la misma respuesta, con el mismo código HTTP: no se guarda nada. Devuelve false si no aplica
@@ -83,8 +86,17 @@ final class Kernel
 		$this->formRetried = true;
 		$form = $this->path;
 		$posted = $_POST;
-		View::remember($problem->status === 409 ? '' : $form, $problem->status === 409 ? [] : $posted);
-		View::formError($problem->getMessage());
+		if ($problem->conflict !== null) {
+			View::conflict($form, $posted, $this->app->read->changesSince($problem->conflict));
+			View::formError(
+				$problem->getMessage() .
+					' Lo que escribiste sigue en el formulario: revisa qué cambió y, si sigue siendo correcto, ' .
+					'vuelve a confirmar.',
+			);
+		} else {
+			View::remember($problem->status === 409 ? '' : $form, $problem->status === 409 ? [] : $posted);
+			View::formError($problem->getMessage());
+		}
 		$query = [];
 		parse_str((string) parse_url($origin, PHP_URL_QUERY), $query);
 		$_GET = $query;
@@ -96,6 +108,7 @@ final class Kernel
 			$this->dispatch();
 		} catch (Problem) {
 			ob_end_clean();
+			View::conflict('', [], []);
 			View::remember('', []);
 			View::formError('');
 			$this->path = $form;

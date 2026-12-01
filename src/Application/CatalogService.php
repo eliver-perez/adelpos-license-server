@@ -72,7 +72,13 @@ final class CatalogService
 						throw new Problem('No se encontró el cliente.', 404);
 					}
 					if ((int) $existing['row_version'] !== $values['version']) {
-						throw new Problem('Otro operador cambió el cliente. Recarga el formulario.', 409);
+						throw Problem::stale(
+							'Otro administrador cambió el cliente mientras lo editabas.',
+							'customer',
+							$customerId,
+							$values['version'],
+							(int) $existing['row_version'],
+						);
 					}
 					$timeZone = $values['time_zone'] ?: $existing['time_zone'];
 					$this->db->execute(
@@ -150,7 +156,13 @@ final class CatalogService
 						throw new Problem('No se encontró el producto.', 404);
 					}
 					if ((int) $product['row_version'] !== $values['version']) {
-						throw new Problem('El producto cambió. Recarga el formulario.', 409);
+						throw Problem::stale(
+							'Otro administrador cambió el producto mientras lo editabas.',
+							'product',
+							$productId,
+							$values['version'],
+							(int) $product['row_version'],
+						);
 					}
 					$this->db->execute(
 						'UPDATE products

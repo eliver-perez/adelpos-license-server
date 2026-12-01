@@ -3758,3 +3758,51 @@ Fecha: 2026-11-30. Estado: **cerrada**.
 | Playwright | No aplica: el panel no cambió |
 | `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos (293 archivos) |
 | Bases y usuarios `adelpos_license_test_*` | 0 y 0 |
+
+---
+
+## Etapa 6 · Fase 1 — Correcciones del primer despliegue y G-1
+
+Fecha: 2026-11-30. Estado: **cerrada**.
+
+### E6-1.1 Qué cambió
+
+| Punto | Cambio |
+| --- | --- |
+| 1.1 G-1 en línea | `ActivationService::execute` compara primero el `request_id` guardado (vía, acción y digest del contenido normalizado) y, si es distinto, responde `409 REQUEST_CONFLICT` **sin verificar la prueba**, sin consumir el desafío nuevo y sin guardar otra respuesta. Un reintento idéntico recibe la respuesta guardada. La comparación se repite dentro de la transacción para dos peticiones simultáneas |
+| 1.1 G-1 sin internet | Al importar un `.licreq`, el `request_id` se compara antes de verificar la firma (`OfflineRequest::parse`, separado de `verify`) |
+| 1.2 `configure.php` | Pide la contraseña de la cuenta de la aplicación dos veces (y la rechaza vacía), prueba la conexión sin elegir la base y, si falla, no escribe nada y dice «No se pudo entrar a MySQL con la cuenta de la aplicación. Revisa la contraseña.» (o, si MySQL no responde, el mensaje de conexión de 1.3), sin el DSN ni la contraseña. `--skip-connection-test`, solo para las pruebas, documentada en la ayuda |
+| 1.3 Consola | `consoleFailure`: 1045 → «MySQL rechazó la contraseña de la cuenta configurada. Revisa DB_PASSWORD en la configuración.» (o, con `--user`, «…la contraseña que escribiste…»); 2002 → «No se pudo conectar con MySQL. Revisa que el servicio esté activo y el DSN.». Nunca el DSN, la cuenta, la contraseña ni el mensaje original. `Database::errorCode` lee el código de MySQL de un `PDOException` |
+| 1.4 Conflicto al guardar | `Problem::stale` en todos los formularios con versión (licencia, información administrativa, decisiones y liberación sin internet, planes, clientes y productos). El panel vuelve a pintar el formulario con lo escrito, la lista «Qué cambió mientras editabas» (`ReadRepository::changesSince`) y la versión nueva: guardarlo otra vez es la confirmación. Nunca se rellenan contraseñas, códigos ni casillas «Entiendo…» |
+| 1.5 Guía | `DEPLOY_UBUNTU_24_04.md`: Certbot (1.3); subir rama y etiqueta y comprobarlas, y el error `--detach does not take a path argument` con `fetch --tags` (1.2 y 3.2, ya con `v1.1.0`); la contraseña de `adelpos_license_app` dos veces y la prueba de conexión (5); comandos con contraseña uno por uno (5 a 8, y 12.3); `shared/keys/test` creada en el paso 2 y comprobada después del 5 y del 8; el identificador real con `--action=list` justo antes de `activate` (8); `nginx -T` antes y después de instalar el sitio (10.2); la comprobación de `/.well-known/acme-challenge/` en el puerto 80 (10.3; el ejemplo de Nginx ya lo tenía, con su prueba en `NginxConfigTest`); `REVOKE` de los permisos de `adelpos_license_app` sobre la base del ensayo antes de borrarla (12.3); y tres filas nuevas en problemas comunes (16) |
+
+La guía la redactó un agente en una copia aislada y la integré revisándola; su revisión encontró el defecto de la prueba de conexión con la base elegida (error 1044 en una instalación nueva), que se corrigió aquí (DECISIONS, sección 20, Fase 1, n.º 3).
+
+### E6-1.2 Pruebas
+
+| Archivo | Pruebas | Qué comprueba |
+| --- | --- | --- |
+| `tests/Integration/ActivationsTest.php` | 3 nuevas | El mismo `request_id` con otro desafío válido y bien firmado, en `activate`, `refresh`, `transfer` y `deactivate`: 409, el desafío nuevo sin consumir, sin respuestas ni eventos nuevos, el reintento idéntico byte por byte y el desafío usable con un `request_id` nuevo; el conflicto con una prueba que no verifica; y dos procesos simultáneos con el mismo `request_id` y desafíos distintos: uno 200 y otro `REQUEST_CONFLICT`, con el desafío del segundo sin usar |
+| `tests/Integration/OfflineTest.php` | 1 nueva | Un `.licreq` con un `request_id` ya usado, otro contenido y una firma inválida recibe 409, no 401 |
+| `tests/Integration/ConsoleCommandsTest.php` | 6, nuevo | `configure.php` con una terminal de verdad (pty): las dos contraseñas, distintas, vacía, rechazada por MySQL, MySQL sin responder, una cuenta todavía sin permisos sobre la base, `--skip-connection-test` y su ayuda; `preflight.php` y `migrate.php` con la contraseña rechazada y sin conexión, sin filtrar nada; `migrate.php --user` con una contraseña mal escrita |
+| `tests/Integration/ProductionHttpTest.php` | 1 ampliada | El conflicto real de un cliente y de una licencia: 409, lo escrito, «Qué cambió…» con la operación, la fecha, quién y la nota, la versión nueva, nada guardado encima del otro y la segunda confirmación que sí guarda |
+| `tests/Unit/DeployGuideTest.php` | 10 nuevas | Cada corrección de 1.5 leyendo la guía, con su orden (por ejemplo, `list` inmediatamente antes de `activate`, `REVOKE` antes de `DROP DATABASE`) y que la sustitución `GRANT` → `REVOKE` de 12.3 produce las sentencias exactas de `RuntimeGrants` |
+
+### E6-1.3 Reglas comprobadas quitándolas una a la vez
+
+Código (15, todas detectadas): comparar antes de verificar la prueba; volver a verificar la prueba antes de comparar (el defecto G-1); la comparación dentro de la transacción (con la prueba de dos procesos); el `.licreq` que compara antes de la firma; las dos contraseñas iguales; la contraseña vacía; la prueba de conexión; la conexión sin `dbname`; el mensaje 2002 de `configure.php`; los mensajes 1045 y 2002 de la consola y el de `--user`; el formulario en conflicto con lo escrito; la lista de cambios de la licencia y la de la auditoría.
+
+Guía (39, todas detectadas por `DeployGuideTest`): cada texto nuevo de 1.5, quitado uno a la vez (detalle en DECISIONS, sección 20, Fase 1, n.º 6).
+
+Una regla que agregué y quité por redundante: no volver a marcar las casillas «Entiendo…» después de un conflicto. Ninguna plantilla las vuelve a marcar nunca, así que no tenía efecto ni se podía probar.
+
+**Hallazgo de herramientas:** Prettier con su complemento de PHP reescribió `(require $archivo)['clave']` como `require $archivo['clave']`, que cambia el significado. Solo pasó en una prueba nueva y se evitó leyendo el archivo en otro proceso; se revisó el diff completo y no hay otro `require` alterado.
+
+### E6-1.4 Resultado
+
+| Comprobación | Resultado |
+| --- | --- |
+| PHPUnit, **PHP 8.3.36** | **531 pruebas, 36 503 aserciones**, todas OK (4 min 7 s) |
+| Playwright completo (el panel cambió por 1.4) | OK: panel, pantallas, ciclo comercial, transferencias, sin internet y dispositivos de confianza; 48 capturas; datos sintéticos eliminados |
+| `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos (294 archivos) |
+| Bases y usuarios `adelpos_license_test_*` | 0 y 0 |

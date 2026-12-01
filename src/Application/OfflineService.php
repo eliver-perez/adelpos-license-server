@@ -22,6 +22,8 @@ final class OfflineService
 	public function import(Actor $actor, string $operationId, string $envelope): array
 	{
 		$actor->requireRole(['superadmin', 'operator']);
+		// Contrato §8.7: si el request_id ya existe, se compara el contenido antes de verificar la firma.
+		$this->assertNotReused($this->parse($envelope));
 		$verified = $this->verify($envelope);
 		$payload = $verified['payload'];
 		$digest = $this->digest($verified);
@@ -54,11 +56,7 @@ final class OfflineService
 					'SELECT * FROM license_requests WHERE product_id=? AND request_id=? FOR UPDATE',
 					[$payload['product_id'], $requestId],
 				);
-				if (
-					$record['channel'] !== 'offline' ||
-					(int) $record['digest_key_version'] !== 1 ||
-					!hash_equals($record['input_digest'], $digest)
-				) {
+				if (!$this->sameOfflineRequest($record, $digest)) {
 					throw new Problem('El identificador ya pertenece a otra solicitud o canal.', 409);
 				}
 				$existing = $this->db->one('SELECT id FROM offline_requests WHERE product_id=? AND request_id=?', [
@@ -190,7 +188,13 @@ final class OfflineService
 				// licencia fue revocada: la computadora recibe su revisión de cierre.
 				$license = $this->lockLicense($licenseId, $payload['product_id'], $payload['action'] === 'activate');
 				if ((int) $license['row_version'] !== $version) {
-					throw new Problem('Los derechos cambiaron. Revisa nuevamente la licencia.', 409);
+					throw Problem::stale(
+						'Otro administrador cambió la licencia mientras revisabas la solicitud.',
+						'license',
+						Uuid::text($license['license_id']),
+						$version,
+						(int) $license['row_version'],
+					);
 				}
 				if ($outgoing !== '' && $payload['action'] !== 'activate') {
 					throw new Problem('La transferencia requiere una activación de destino.');
@@ -340,7 +344,13 @@ final class OfflineService
 				$this->lockProduct($candidate['product_id']);
 				$license = $this->lockLicense($licenseId, $candidate['product_id']);
 				if ((int) $license['row_version'] !== $version) {
-					throw new Problem('Los derechos cambiaron. Recarga la licencia.', 409);
+					throw Problem::stale(
+						'Otro administrador cambió la licencia mientras la editabas.',
+						'license',
+						$licenseId,
+						$version,
+						(int) $license['row_version'],
+					);
 				}
 				$activation = $this->db->one(
 					'SELECT state FROM activations WHERE license_id=? AND activation_id=? FOR UPDATE',
@@ -497,6 +507,37 @@ final class OfflineService
 		} catch (ApiProblem $error) {
 			throw new Problem($error->getMessage(), $error->status);
 		}
+	}
+
+	private function parse(string $envelope): array
+	{
+		try {
+			return OfflineRequest::parse($envelope);
+		} catch (ApiProblem $error) {
+			throw new Problem($error->getMessage(), $error->status);
+		}
+	}
+
+	/**
+	 * Un request_id ya usado, en línea o sin internet, solo admite exactamente la misma solicitud. Con otro
+	 * contenido es un conflicto, sin verificar la firma (contrato §8.7). La transacción lo vuelve a comprobar.
+	 */
+	private function assertNotReused(array $parsed): void
+	{
+		$record = $this->db->one('SELECT * FROM license_requests WHERE product_id=? AND request_id=?', [
+			$parsed['payload']['product_id'],
+			Uuid::bytes($parsed['payload']['request_id']),
+		]);
+		if ($record !== null && !$this->sameOfflineRequest($record, $this->digest($parsed))) {
+			throw new Problem('El identificador ya pertenece a otra solicitud o canal.', 409);
+		}
+	}
+
+	private function sameOfflineRequest(array $record, string $digest): bool
+	{
+		return $record['channel'] === 'offline' &&
+			(int) $record['digest_key_version'] === 1 &&
+			hash_equals($record['input_digest'], $digest);
 	}
 	private function digest(array $verified): string
 	{

@@ -33,6 +33,56 @@ final class OfflineRequest
 	 */
 	public static function verify(string $envelope): array
 	{
+		$parsed = self::parse($envelope);
+		self::assertSigned($envelope);
+		return $parsed;
+	}
+
+	/**
+	 * Comprueba el sobre y el contenido, sin la firma. Sirve para comparar un request_id ya usado antes de
+	 * verificar la firma (contrato §8.7): un reintento con otro contenido es REQUEST_CONFLICT.
+	 *
+	 * @return array{payload: array<string, string>, public: string, digest_material: string}
+	 */
+	public static function parse(string $envelope): array
+	{
+		[$outer, $payload] = self::read($envelope);
+		$public = Protocol::decode($payload['installation_public_key'], 32);
+		// El código comercial solo queda en el original cifrado.
+		unset($payload['license_key']);
+		return [
+			'payload' => $payload,
+			'public' => $public,
+			'digest_material' => Protocol::json([
+				'schema_version' => '1.0',
+				'payload_b64u' => $outer['payload_b64u'],
+				'signature_b64u' => $outer['signature_b64u'],
+			]),
+		];
+	}
+
+	/** Verifica la firma de la instalación sobre el segmento tal como llegó. */
+	private static function assertSigned(string $envelope): void
+	{
+		[$outer, $payload] = self::read($envelope);
+		// Se firma el segmento tal como llegó: no se normaliza nada antes de verificar.
+		$signed = sodium_crypto_sign_verify_detached(
+			Protocol::decode($outer['signature_b64u'], 64),
+			self::SIGNATURE_PREFIX . $outer['payload_b64u'],
+			Protocol::decode($payload['installation_public_key'], 32),
+		);
+		if (!$signed) {
+			throw new ApiProblem('INVALID_PROOF');
+		}
+	}
+
+	/**
+	 * El sobre y su contenido, validados.
+	 *
+	 * @return array{0: array<string, mixed>, 1: array<string, string>}
+	 */
+	private static function read(string $envelope): array
+	{
 		$outer = StrictJson::object($envelope, 65536);
 		$keys = array_keys($outer);
 		sort($keys);
@@ -55,27 +105,7 @@ final class OfflineRequest
 		}
 		$payload = StrictJson::object($bytes, 49152);
 		self::assertContent($payload);
-		$public = Protocol::decode($payload['installation_public_key'], 32);
-		// Se firma el segmento tal como llegó: no se normaliza nada antes de verificar.
-		$signed = sodium_crypto_sign_verify_detached(
-			Protocol::decode($outer['signature_b64u'], 64),
-			self::SIGNATURE_PREFIX . $outer['payload_b64u'],
-			$public,
-		);
-		if (!$signed) {
-			throw new ApiProblem('INVALID_PROOF');
-		}
-		// El código comercial solo queda en el original cifrado.
-		unset($payload['license_key']);
-		return [
-			'payload' => $payload,
-			'public' => $public,
-			'digest_material' => Protocol::json([
-				'schema_version' => '1.0',
-				'payload_b64u' => $outer['payload_b64u'],
-				'signature_b64u' => $outer['signature_b64u'],
-			]),
-		];
+		return [$outer, $payload];
 	}
 
 	/** Campos exactos de cada acción y formato de cada uno. */

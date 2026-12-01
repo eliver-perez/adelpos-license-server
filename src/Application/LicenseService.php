@@ -174,7 +174,13 @@ final class LicenseService
 				$this->db->one('SELECT product_id FROM products WHERE product_id=? FOR SHARE', [$productId]);
 				$license = $this->db->one('SELECT * FROM licenses WHERE license_id=? FOR UPDATE', [$bytes]);
 				if ((int) $license['row_version'] !== $version) {
-					throw new Problem('Otro operador cambió la licencia. Recarga su detalle.', 409);
+					throw Problem::stale(
+						'Otro administrador cambió la licencia mientras la editabas.',
+						'license',
+						$id,
+						$version,
+						(int) $license['row_version'],
+					);
 				}
 				if ($license['commercial_status'] === 'revoked') {
 					throw new Problem('La licencia está revocada.');
@@ -345,9 +351,12 @@ final class LicenseService
 					$this->db->one('SELECT * FROM licenses WHERE license_id=? FOR UPDATE', [Uuid::bytes($id)]) ??
 					throw new Problem('No se encontró la licencia.', 404);
 				if ((int) $license['administrative_version'] !== $version) {
-					throw new Problem(
-						'Otro operador actualizó la información administrativa. Recarga el detalle.',
-						409,
+					throw Problem::stale(
+						'Otro administrador cambió la información administrativa mientras la editabas.',
+						'administrative',
+						$id,
+						$version,
+						(int) $license['administrative_version'],
 					);
 				}
 				$changes = [];

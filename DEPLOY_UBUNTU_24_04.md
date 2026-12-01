@@ -4,7 +4,7 @@ Guía para instalar el servidor de licencias de AD-EL POS en el VPS de pruebas, 
 
 `licensing.sicrat.com` es solo para pruebas: funciona en modo de producción (`APP_ENV=production`) y firma con el entorno **`test`** (contrato §3).
 
-**Cómo leer esta guía.** Cada paso trae el comando exacto, **lo que debes ver** y **qué hacer si falla**. Los comandos se escriben en el VPS con tu usuario con `sudo`. Donde dice `TU_CORREO`, `PROPIETARIO/REPOSITORIO` o `adelpos-test-AAAAMM-1`, cambia el texto por el tuyo. No ejecutes los pasos 2 a 8 sobre una instalación que ya tiene datos: para actualizar está el paso 14.
+**Cómo leer esta guía.** Cada paso trae el comando exacto, **lo que debes ver** y **qué hacer si falla**. Los comandos se escriben en el VPS con tu usuario con `sudo`. Donde dice `TU_CORREO`, `PROPIETARIO/REPOSITORIO` o `adelpos-test-AAAAMM-1`, cambia el texto por el tuyo (`adelpos-test-AAAAMM-1` es un ejemplo: el identificador real de la llave lo da el paso 8). No ejecutes los pasos 2 a 8 sobre una instalación que ya tiene datos: para actualizar está el paso 14.
 
 ## Resumen de rutas y nombres
 
@@ -47,8 +47,20 @@ timedatectl show -p NTPSynchronized
 
 Necesitas:
 
-- el repositorio en un **remoto privado** (por ejemplo, GitHub) con la etiqueta **`v1.0.0`**;
+- el repositorio en un **remoto privado** (por ejemplo, GitHub) con la rama `main` y la etiqueta de la versión, **`v1.1.0`**, ya subidas;
 - acceso a la configuración del repositorio para agregar una **llave de despliegue de solo lectura** (paso 3).
+
+**Antes de clonar, sube la rama y la etiqueta.** `git push origin main` sube la rama, pero **no** sus etiquetas: la etiqueta se sube aparte. En **tu computadora** (no en el VPS), dentro de la carpeta del repositorio:
+
+```sh
+git push origin main
+git push origin v1.1.0
+git ls-remote --tags origin
+```
+
+**Debes ver:** en la lista del último comando, una línea que termina en `refs/tags/v1.1.0`. Si la etiqueta es anotada, aparece además otra que termina en `refs/tags/v1.1.0^{}`: es la misma etiqueta.
+
+**Si falla:** `error: src refspec v1.1.0 does not match any` quiere decir que la etiqueta no existe en tu computadora (compruébalo con `git tag -l v1.1.0`). Si `git ls-remote` no muestra `refs/tags/v1.1.0`, la etiqueta no llegó al remoto: repite `git push origin v1.1.0`.
 
 ### 1.3 Extensiones de PHP y herramientas
 
@@ -59,9 +71,10 @@ done
 php8.3 -r 'echo in_array("argon2id", password_algos(), true) ? "OK      argon2id\n" : "FALTA   argon2id\n";'
 composer --version
 git --version
+certbot --version
 ```
 
-**Debes ver:** `OK` en las ocho líneas, `Composer version 2.…` y `git version …`.
+**Debes ver:** `OK` en las ocho líneas, `Composer version 2.…`, `git version …` y `certbot …` (Certbot emite el certificado en el paso 10).
 
 **Si falta algo:** instala solo lo que falte; el paquete de cada extensión es:
 
@@ -73,6 +86,7 @@ git --version
 | `xmlwriter`, `dom` | `php8.3-xml` |
 | `sodium`, `iconv`, Argon2id | vienen con `php8.3-common` |
 | Composer y Git | `composer`, `unzip`, `git` |
+| Certbot | `certbot` (se instala aparte; ver abajo) |
 
 ```sh
 sudo apt update
@@ -81,6 +95,15 @@ sudo systemctl reload php8.3-fpm
 ```
 
 `reload` no corta las peticiones en curso, tampoco las de AIDEX. Vuelve a correr la comprobación.
+
+**Si falta Certbot** (`certbot --version` dice `command not found`), instálalo:
+
+```sh
+sudo apt install certbot
+certbot --version
+```
+
+Si `certbot --version` ya muestra una versión, **no lo instales otra vez**: AD-EL POS y AIDEX usan el mismo Certbot (sección 15).
 
 ---
 
@@ -91,16 +114,17 @@ sudo adduser --system --group --no-create-home --home /nonexistent --shell /usr/
 sudo install -d -o root -g root -m 0755 /srv/adelpos-license
 sudo install -d -o root -g root -m 0755 /srv/adelpos-license/shared
 sudo install -d -o adelpos-license -g adelpos-license -m 0700 /srv/adelpos-license/shared/keys
+sudo install -d -o adelpos-license -g adelpos-license -m 0700 /srv/adelpos-license/shared/keys/test
 sudo install -d -o adelpos-license -g adelpos-license -m 0700 /srv/adelpos-license/shared/log
 sudo install -d -o adelpos-license -g adelpos-license -m 0700 /srv/adelpos-license/shared/tmp
 sudo install -d -o root -g root -m 0700 /srv/adelpos-license/backup
 sudo install -d -o root -g root -m 0700 /srv/adelpos-license/backup/archives
-sudo ls -la /srv/adelpos-license /srv/adelpos-license/shared
+sudo ls -la /srv/adelpos-license /srv/adelpos-license/shared /srv/adelpos-license/shared/keys
 ```
 
-**Debes ver:** `shared` y `backup` de `root`; `keys`, `log` y `tmp` de `adelpos-license` con `drwx------`.
+**Debes ver:** `shared` y `backup` de `root`; `keys`, `log` y `tmp` de `adelpos-license` con `drwx------`; y dentro de `keys`, la carpeta `test`, también de `adelpos-license` con `drwx------`.
 
-**Por qué así:** la configuración, las llaves, los registros y los respaldos quedan **fuera del clon**, que se puede volver a clonar o cambiar de versión sin tocarlos. `shared/` es de `root` y legible (0755) para que Nginx compruebe el aviso de mantenimiento; lo privado está dentro, en carpetas 0700. PHP-FPM (`adelpos-license`) no puede entrar a `backup/`.
+**Por qué así:** la configuración, las llaves, los registros y los respaldos quedan **fuera del clon**, que se puede volver a clonar o cambiar de versión sin tocarlos. `shared/` es de `root` y legible (0755) para que Nginx compruebe el aviso de mantenimiento; lo privado está dentro, en carpetas 0700. PHP-FPM (`adelpos-license`) no puede entrar a `backup/`. La carpeta de las llaves de firma, `keys/test`, se crea aquí con su dueño: así nunca la crea otro usuario (paso 5).
 
 **Si falla:** si `adduser` dice que el usuario ya existe, comprueba con `id adelpos-license` que es un usuario de sistema sin shell; no lo reutilices si pertenece a otra cosa.
 
@@ -136,13 +160,25 @@ sudo ssh -T github-adelpos-license
 
 ### 3.2 Clonar en la etiqueta
 
+Antes, comprueba que la rama y la etiqueta `v1.1.0` ya están en el remoto (paso 1.2).
+
 ```sh
 sudo git clone git@github-adelpos-license:PROPIETARIO/REPOSITORIO.git /srv/adelpos-license/app
-sudo git -C /srv/adelpos-license/app checkout --detach v1.0.0
+sudo git -C /srv/adelpos-license/app tag -l v1.1.0
+sudo git -C /srv/adelpos-license/app checkout --detach v1.1.0
 sudo git -C /srv/adelpos-license/app describe --tags
 ```
 
-**Debes ver:** `v1.0.0`. Se despliegan **etiquetas**, nunca la rama `main`.
+**Debes ver:** `v1.1.0` después de `tag -l` y otra vez después de `describe --tags`. Se despliegan **etiquetas**, nunca la rama `main`.
+
+**Si falla:** `tag -l` no imprime nada, o el cambio de etiqueta dice `fatal: git checkout: --detach does not take a path argument 'v1.1.0'` (o algo parecido). Las dos cosas quieren decir que **la etiqueta no está en el clon**: no se subió al remoto, o se subió después de clonar. Súbela desde tu computadora (paso 1.2) y tráela al clon:
+
+```sh
+sudo git -C /srv/adelpos-license/app fetch --tags
+sudo git -C /srv/adelpos-license/app tag -l v1.1.0
+```
+
+Cuando `tag -l` muestre `v1.1.0`, repite `checkout --detach v1.1.0` y `describe --tags`.
 
 ### 3.3 Dependencias de producción
 
@@ -188,46 +224,105 @@ EXIT;
 
 ## 5. Configuración
 
+> **Del paso 5 al 8: los comandos que piden contraseña se pegan uno por uno.** Pega solo ese comando, presiona Enter, escribe la contraseña y espera a que termine antes de pegar el siguiente. **Nunca lo pegues junto con otros:** si pegas varios, la terminal toma el comando siguiente como si fuera la contraseña. En estos pasos, cada comando que pide contraseña va solo en su bloque y empieza con la marca `# Pide contraseña`. `sudo` también puede pedir **tu** contraseña si pasó un rato desde el último `sudo`: corre `sudo -v` antes de pegar un bloque de varios comandos.
+
+Entra a la carpeta del clon:
+
 ```sh
 cd /srv/adelpos-license/app
+```
+
+Crea la configuración. Este comando **pide contraseña**: la de **`adelpos_license_app`** (la cuenta de la aplicación), **no** la de migración. La pide **dos veces**, sin mostrarla, y las dos deben coincidir. Antes de escribir el archivo, **prueba la conexión** con el DSN y esa cuenta, para comprobar que MySQL acepta la contraseña. La cuenta todavía no necesita permisos sobre la base: los recibe en el paso 6.
+
+```sh
+# Pide contraseña (la de adelpos_license_app, dos veces): pega este comando solo.
 sudo php8.3 bin/configure.php --env=production --license-environment=test --url=https://licensing.sicrat.com \
     --dsn='mysql:unix_socket=/var/run/mysqld/mysqld.sock;dbname=adelpos_license;charset=utf8mb4' \
     --user=adelpos_license_app --output=/srv/adelpos-license/shared/config.php \
     --signing-dir=/srv/adelpos-license/shared/keys/test
+```
+
+**Debes ver:** `Configuración y claves independientes creadas. Entorno de licencias: test.`
+
+`configure.php` tiene también la opción `--skip-connection-test`. **No se usa en el VPS:** existe solo para las pruebas automatizadas, que no tienen esa cuenta en MySQL. Sin la prueba de conexión, una contraseña equivocada quedaría guardada.
+
+Después, entrega el archivo a la aplicación y pon el aviso de mantenimiento (no piden contraseña):
+
+```sh
 sudo chown adelpos-license:adelpos-license /srv/adelpos-license/shared/config.php
 sudo ls -l /srv/adelpos-license/shared/config.php
 sudo touch /srv/adelpos-license/shared/maintenance.flag
 ```
 
-El comando pide la contraseña de `adelpos_license_app` sin mostrarla.
-
-**Debes ver:** `Configuración y claves independientes creadas. Entorno de licencias: test.` y el archivo con `-rw------- 1 adelpos-license adelpos-license`.
+**Debes ver:** el archivo con `-rw------- 1 adelpos-license adelpos-license`.
 
 - `APP_ENV=production`, `LICENSE_ENVIRONMENT=test`, el dominio y la ruta de las llaves quedan en el archivo, con **cinco claves aleatorias** (`MFA_KEY`, `CREDENTIAL_KEY`, `AUDIT_KEY`, `SESSION_KEY` y `OPERATION_KEY`). **No las cambies nunca:** sin ellas no se leen los datos cifrados. El respaldo diario las incluye.
 - El aviso de mantenimiento queda puesto hasta el paso 13.
 - `ADMIN_NETWORKS` queda vacío: el panel acepta cualquier red, siempre con contraseña y verificación en dos pasos. Para limitarlo, escribe en ese valor las redes permitidas en formato CIDR, separadas por comas.
 
-**Si falla:** «La configuración ya existe» quiere decir que hay una instalación anterior: no la sobrescribas.
+**Si falla:**
+
+- «No se pudo entrar a MySQL con la cuenta de la aplicación. Revisa la contraseña.»: MySQL no aceptó esa contraseña para `adelpos_license_app`. Lo más común: se escribió la de migración, se copió incompleta, o se tomó como contraseña un comando pegado junto. **No se escribió nada:** repite el comando con la contraseña correcta. Si no la guardaste, crea otra en `sudo mysql` con `ALTER USER 'adelpos_license_app'@'localhost' IDENTIFIED BY RANDOM PASSWORD;`, guárdala en tu gestor de contraseñas y repite el comando.
+- «Las dos contraseñas no coinciden. No se escribió la configuración.»: repite el comando.
+- «No se pudo conectar con MySQL. Revisa que el servicio esté activo y el DSN.»: MySQL no respondió en el socket del DSN. Comprueba `systemctl is-active mysql` y que el socket sea `/var/run/mysqld/mysqld.sock`; tampoco se escribió nada.
+- «La configuración ya existe» quiere decir que hay una instalación anterior: no la sobrescribas.
+
+**Al terminar, comprueba la carpeta de llaves.** `configure.php` **no** crea `shared/keys/test`: solo guarda su ruta en `SIGNING_KEY_DIR`. La carpeta es la del paso 2. Si no existiera, la crearía `bin/signing-key.php --action=generate` (paso 8) con el usuario que lo ejecute. Con `sudo -u adelpos-license …`, como dice esta guía, queda bien. Con `sudo php8.3 …`, la carpeta y la llave quedarían de `root`, y la aplicación no podría leerlas.
+
+```sh
+sudo ls -ld /srv/adelpos-license/shared/keys/test
+```
+
+**Debes ver:** `drwx------ … adelpos-license adelpos-license … /srv/adelpos-license/shared/keys/test`.
+
+**Si dice `No such file or directory`**, créala como en el paso 2:
+
+```sh
+sudo install -d -o adelpos-license -g adelpos-license -m 0700 /srv/adelpos-license/shared/keys/test
+```
+
+**Si es de `root`**, devuélvesela a `adelpos-license`, con la carpeta en 0700 y cada archivo de adentro en 0600:
+
+```sh
+sudo chown -R adelpos-license:adelpos-license /srv/adelpos-license/shared/keys/test
+sudo chmod 0700 /srv/adelpos-license/shared/keys/test
+sudo find /srv/adelpos-license/shared/keys/test -type f -exec chmod 0600 {} +
+```
+
+Después repite `sudo ls -ld /srv/adelpos-license/shared/keys/test` hasta ver `adelpos-license adelpos-license`.
 
 ---
 
 ## 6. Migraciones y permisos
 
+Pega uno por uno los comandos marcados con `# Pide contraseña` (nota del paso 5).
+
 ```sh
 cd /srv/adelpos-license/app
+```
+
+Aplica las migraciones. Este comando **pide contraseña**: aquí sí es la de **`adelpos_license_migrate`**.
+
+```sh
+# Pide contraseña (la de adelpos_license_migrate): pega este comando solo.
 sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php \
     php8.3 bin/migrate.php --user=adelpos_license_migrate
+```
+
+**Debes ver:** una línea `Aplicada: …` por cada archivo de `database/migrations/`, desde `Aplicada: 001_esquema_inicial.sql` hasta la última de la versión, y al final `Esquema actualizado.`
+
+Da a la cuenta de la aplicación sus permisos y comprueba la instalación (no piden contraseña):
+
+```sh
 php8.3 bin/grants.php --database=adelpos_license --user=adelpos_license_app | sudo mysql
 sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php php8.3 bin/preflight.php
 ```
 
-`migrate.php` pide la contraseña de la cuenta de migración.
-
-**Debes ver:** `Aplicada: 001_esquema_inicial.sql` hasta `Aplicada: 009_indice_de_cobros.sql`, `Esquema actualizado.`; `grants.php` no imprime nada (sus `GRANT` van directo a MySQL); y `preflight` termina con `PHP 8.3.6 · MySQL 8.0.46-… · configuración y extensiones verificadas.`
+**Debes ver:** `grants.php` no imprime nada (sus `GRANT` van directo a MySQL); y `preflight` termina con `PHP 8.3.6 · MySQL 8.0.46-… · configuración y extensiones verificadas.`
 
 **Si falla:**
 
-- `Access denied` en la migración: la contraseña no es la de `adelpos_license_migrate`.
+- «MySQL rechazó la contraseña que escribiste para la cuenta de --user. Vuelve a ejecutar el comando.» en la migración: la contraseña que escribiste no es la de `adelpos_license_migrate`. Aquí no se corrige `config.php`: repite el comando con la contraseña de migración.
 - `preflight` dice «permisos de modificación excesivos»: la cuenta de la aplicación tiene más permisos de los que da `grants.php` (por ejemplo, alguien le dio `ALL`). Quítaselos con `REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'adelpos_license_app'@'localhost';` y repite `grants.php`.
 - «Falta aplicar una migración o su archivo cambió»: el clon no está en la etiqueta o tiene cambios locales (`sudo git -C /srv/adelpos-license/app status`).
 
@@ -235,8 +330,14 @@ sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/c
 
 ## 7. Primer administrador
 
+Pega uno por uno los comandos marcados con `# Pide contraseña` (nota del paso 5).
+
 ```sh
 cd /srv/adelpos-license/app
+```
+
+```sh
+# Pide contraseña (la nueva del administrador, dos veces): pega este comando solo.
 sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php \
     php8.3 bin/bootstrap-admin.php --login=TU_CORREO --name='Administración AD-EL POS'
 ```
@@ -251,17 +352,41 @@ La **verificación en dos pasos** se configura al entrar por primera vez al pane
 
 ## 8. Llave de firma de prueba
 
+Pega uno por uno los comandos marcados con `# Pide contraseña` (nota del paso 5). Todos los de este paso se corren con `sudo -u adelpos-license`, nunca con `sudo php8.3 …` solo: así la llave queda de la aplicación.
+
 ```sh
 cd /srv/adelpos-license/app
+```
+
+Genera la llave. Este comando **pide contraseña**: la de **`adelpos_license_migrate`**.
+
+```sh
+# Pide contraseña (la de adelpos_license_migrate): pega este comando solo.
 sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php \
     php8.3 bin/signing-key.php --action=generate --user=adelpos_license_migrate
+```
+
+**Debes ver:** `Entorno de licencias: test`, un JSON con el identificador asignado (por ejemplo, `"kid":"adelpos-test-202611-1"`) y `"state":"staged"`, y `Llave preparada en el entorno test. …`
+
+Comprueba otra vez la carpeta de llaves, ahora con la llave adentro:
+
+```sh
+sudo ls -ld /srv/adelpos-license/shared/keys/test
+sudo ls -l /srv/adelpos-license/shared/keys/test
+```
+
+**Debes ver:** la carpeta con `drwx------ … adelpos-license adelpos-license` y un archivo `-rw------- 1 adelpos-license adelpos-license … ….json`. Si la carpeta o el archivo son de `root`, corrígelos como al final del paso 5 antes de seguir.
+
+Mira la llave y exporta su parte pública (no piden contraseña):
+
+```sh
 sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php \
     php8.3 bin/signing-key.php --action=list
 sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php \
     php8.3 bin/signing-key.php --action=export | sudo tee /srv/adelpos-license/shared/llaves-publicas-test.json
 ```
 
-**Debes ver:** cada comando dice `Entorno de licencias: test`; `generate` asigna un identificador como `adelpos-test-202611-1` (en `staged`); `export` imprime un JSON con `environment: "test"` y la llave pública (`public_key`), sin nada privado.
+**Debes ver:** cada comando dice `Entorno de licencias: test`; `list` muestra la llave en `staged`; `export` imprime un JSON con `environment: "test"` y la llave pública (`public_key`), sin nada privado.
 
 **Guarda la exportación para la integración de AD-EL POS:** es pública. Cópiala a tu computadora y agrégala al proyecto de AD-EL POS, donde sus versiones de **desarrollo** guardan las llaves de prueba en las que confían (`docs/INTEGRACION_ADEL_POS.md`, «Llaves públicas»):
 
@@ -269,19 +394,38 @@ sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/c
 scp TU_USUARIO@licensing.sicrat.com:/srv/adelpos-license/shared/llaves-publicas-test.json .
 ```
 
-Con la pública ya guardada para AD-EL POS, actívala (cambia el identificador por el que mostró `generate`):
+Con la pública ya guardada para AD-EL POS, actívala. **`adelpos-test-AAAAMM-1` es solo un ejemplo:** el identificador real sale de `--action=list`. Míralo justo antes de activar:
 
 ```sh
 sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php \
+    php8.3 bin/signing-key.php --action=list
+```
+
+Cada línea es una llave. Copia el valor del campo **`kid`** (el primero de la línea) de la llave con `"state":"staged"`, por ejemplo `adelpos-test-202611-1`, sin las comillas. Escríbelo en lugar de `adelpos-test-AAAAMM-1` en el comando siguiente. Este comando **pide contraseña**: otra vez la de **`adelpos_license_migrate`**.
+
+```sh
+# Pide contraseña (la de adelpos_license_migrate): pega este comando solo.
+sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php \
     php8.3 bin/signing-key.php --action=activate --kid=adelpos-test-AAAAMM-1 \
     --reason='Pública exportada para la integración de AD-EL POS' --trust-confirmed --user=adelpos_license_migrate
+```
+
+**Debes ver:** `Llave firmante activada en el entorno test. …`
+
+Comprueba que la aplicación puede firmar (no pide contraseña):
+
+```sh
 sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/config.php \
     php8.3 bin/preflight.php --require-signer
 ```
 
 **Debes ver:** `Llave firmante de licencias del entorno test verificada.`
 
-**Si falla:** sin una llave activa, la API responde 503 `TEMPORARY_UNAVAILABLE` al activar; el panel sigue funcionando. Las versiones de producción de AD-EL POS **nunca** deben confiar en esta llave.
+**Si falla:**
+
+- «La llave no existe en el entorno test»: se usó el identificador de ejemplo, o uno mal copiado. Corre otra vez `--action=list` y copia el `kid` exacto.
+- `preflight --require-signer` dice «No se pudo completar el comando (RuntimeException)…»: casi siempre, la carpeta o la llave son de `root` y la aplicación no puede leerlas. Revísalas y corrígelas como al final del paso 5.
+- Sin una llave activa, la API responde 503 `TEMPORARY_UNAVAILABLE` al activar; el panel sigue funcionando. Las versiones de producción de AD-EL POS **nunca** deben confiar en esta llave.
 
 ---
 
@@ -338,21 +482,65 @@ sudo rm /etc/nginx/sites-enabled/adelpos-license-certbot /etc/nginx/sites-availa
 
 ### 10.2 El sitio definitivo
 
+El sitio (`deploy/nginx.conf.example`) sigue el patrón de AIDEX: raíz en `public/` del clon, `server_tokens off`, TLS 1.2 y 1.3, cabeceras de seguridad, el socket del pool propio, HTTP redirigido a HTTPS, y **límites de intentos** en la API (60 por minuto por IP, ráfagas de 20) y en el inicio de sesión (10 envíos por minuto, ráfagas de 5), con el JSON del contrato. Lo que declara fuera de los `server{}` lleva el prefijo `adelpos_` para no chocar con AIDEX: esos nombres valen para todos los sitios del VPS.
+
+**Antes de instalarlo**, comprueba que ningún nombre `adelpos_` exista ya en Nginx:
+
+```sh
+sudo nginx -t
+sudo nginx -T 2>/dev/null | grep -n 'adelpos_'
+```
+
+**Debes ver:** `test is successful` en el primero y **nada** en el segundo. `nginx -T` imprime toda la configuración que Nginx carga, archivo por archivo, y `grep` busca en ella el prefijo `adelpos_`.
+
+**Si falla:** si `nginx -t` falla, `nginx -T` no imprime nada y la búsqueda no sirve: no sigas hasta corregir ese error. Si el segundo comando imprime líneas, algún archivo ya usa un nombre `adelpos_`: `sudo nginx -T 2>/dev/null | grep -n '# configuration file\|adelpos_'` dice cuál (ver abajo cómo leerlo). Si es un sitio de AD-EL POS de un intento anterior, quita su enlace de `/etc/nginx/sites-enabled/`. Si es de otra aplicación, no lo toques y no sigas.
+
+Instálalo y revisa la configuración, **todavía sin recargar**:
+
 ```sh
 sudo install -o root -g root -m 0644 /srv/adelpos-license/app/deploy/nginx.conf.example \
     /etc/nginx/sites-available/adelpos-license
 sudo ln -s /etc/nginx/sites-available/adelpos-license /etc/nginx/sites-enabled/adelpos-license
 sudo nginx -t
-sudo systemctl reload nginx
 ```
 
 **Debes ver:** `syntax is ok` y `test is successful`.
 
-El sitio (`deploy/nginx.conf.example`) sigue el patrón de AIDEX: raíz en `public/` del clon, `server_tokens off`, TLS 1.2 y 1.3, cabeceras de seguridad, el socket del pool propio, HTTP redirigido a HTTPS, y **límites de intentos** en la API (60 por minuto por IP, ráfagas de 20) y en el inicio de sesión (10 envíos por minuto, ráfagas de 5), con el JSON del contrato. Lo que declara fuera de los `server{}` lleva el prefijo `adelpos_` para no chocar con AIDEX.
+Comprueba que los nombres `adelpos_` solo aparecen en el sitio de AD-EL POS:
 
-**Si falla:** `nginx -t` revisa **todos** los sitios. Si dice `limit_req_zone "adelpos_…" is already bound` o algo parecido, otro sitio usa el mismo nombre: no recargues. Si dice que no encuentra el certificado, vuelve al paso 10.1. **No toques los archivos de AIDEX.**
+```sh
+sudo nginx -T 2>/dev/null | grep -n '# configuration file\|adelpos_'
+```
+
+**Cómo leerlo:** cada línea `# configuration file …:` marca dónde empieza un archivo; las líneas que siguen, hasta la próxima `# configuration file`, son de ese archivo. **Todas** las líneas con `adelpos_` deben quedar debajo de `# configuration file /etc/nginx/sites-enabled/adelpos-license:` y antes de la siguiente `# configuration file` (o del final). Algunas son comentarios del propio sitio; también cuentan, y también deben quedar ahí.
+
+Si todo está bien, recarga:
+
+```sh
+sudo systemctl reload nginx
+```
+
+**Si falla:** `nginx -t` revisa **todos** los sitios. Si dice `limit_req_zone "adelpos_…" is already bound` o algo parecido, otro sitio usa el mismo nombre: no recargues. Si alguna línea `adelpos_` aparece bajo otro archivo, tampoco recargues: quita el enlace nuevo (`sudo rm /etc/nginx/sites-enabled/adelpos-license`) y revisa ese archivo. Si dice que no encuentra el certificado, vuelve al paso 10.1. **No toques los archivos de AIDEX.**
 
 ### 10.3 Renovación del certificado
+
+La renovación usa el bloque HTTP (`listen 80`) del sitio definitivo: en `deploy/nginx.conf.example`, ese bloque sirve `/.well-known/acme-challenge/` desde `/var/www/letsencrypt` y redirige todo lo demás a HTTPS. Primero comprueba que de verdad lo atiende: crea un archivo de prueba, pídelo por HTTP y bórralo.
+
+```sh
+sudo install -d -o root -g root -m 0755 /var/www/letsencrypt/.well-known/acme-challenge
+echo 'prueba de AD-EL POS' | sudo tee /var/www/letsencrypt/.well-known/acme-challenge/prueba-adelpos >/dev/null
+curl -i http://licensing.sicrat.com/.well-known/acme-challenge/prueba-adelpos
+sudo rm /var/www/letsencrypt/.well-known/acme-challenge/prueba-adelpos
+```
+
+**Debes ver:** `HTTP/1.1 200 OK`, `Content-Type: text/plain` y, al final, `prueba de AD-EL POS`. **No** debe responder `301 Moved Permanently`.
+
+**Si falla:**
+
+- `301` con `Location: https://…`: la petición cayó en la redirección, no en `/.well-known/acme-challenge/`. El sitio instalado no es el del ejemplo: compáralo con `sudo diff /srv/adelpos-license/app/deploy/nginx.conf.example /etc/nginx/sites-available/adelpos-license`.
+- `404`: el archivo no está en `/var/www/letsencrypt/.well-known/acme-challenge/`, o el bloque usa otra carpeta.
+
+Después, la renovación automática:
 
 ```sh
 sudo install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
@@ -362,7 +550,9 @@ systemctl is-enabled certbot.timer
 sudo certbot renew --dry-run --cert-name licensing.sicrat.com
 ```
 
-**Debes ver:** `enabled` y `Congratulations, all simulated renewals succeeded`. La renovación usa el bloque HTTP del sitio definitivo.
+**Debes ver:** `enabled` y `Congratulations, all simulated renewals succeeded`.
+
+**Si falla:** si `systemctl is-enabled certbot.timer` dice que no existe, Certbot puede estar instalado con `snap`, que renueva con su propio temporizador: búscalo con `systemctl list-timers | grep certbot`. Si falla la simulación, repite la prueba del archivo de arriba.
 
 ---
 
@@ -449,29 +639,89 @@ GRANT ALL PRIVILEGES ON adelpos_license_restore_check.* TO 'adelpos_license_rest
 EXIT;
 ```
 
+Dos de los comandos siguientes piden contraseña. Como en los pasos 5 a 8, pega uno por uno los marcados con `# Pide contraseña`.
+
 ```sh
 cd /srv/adelpos-license/app
+```
+
+Configuración de la importación. **Pide contraseña:** la de `adelpos_license_restore` (la que mostró su `CREATE USER`).
+
+```sh
+# Pide contraseña (la de adelpos_license_restore): pega este comando solo.
 sudo php8.3 bin/recovery-config.php --directory=/srv/adelpos-license/recovery/ensayo1 \
     --output=/srv/adelpos-license/recovery/import.php \
     --dsn='mysql:unix_socket=/var/run/mysqld/mysqld.sock;dbname=adelpos_license_restore_check;charset=utf8mb4' \
     --user=adelpos_license_restore --signing-dir=/srv/adelpos-license/recovery/ensayo1/keys
+```
+
+Importación y permisos de la cuenta de la aplicación sobre la base de ensayo (no piden contraseña):
+
+```sh
 sudo php8.3 bin/restore-empty.php --directory=/srv/adelpos-license/recovery/ensayo1 \
     --target-config=/srv/adelpos-license/recovery/import.php
 php8.3 bin/grants.php --database=adelpos_license_restore_check --user=adelpos_license_app | sudo mysql
+```
+
+Configuración final. **Pide contraseña:** la de `adelpos_license_app`.
+
+```sh
+# Pide contraseña (la de adelpos_license_app): pega este comando solo.
 sudo php8.3 bin/recovery-config.php --directory=/srv/adelpos-license/recovery/ensayo1 \
     --output=/srv/adelpos-license/recovery/runtime.php \
     --dsn='mysql:unix_socket=/var/run/mysqld/mysqld.sock;dbname=adelpos_license_restore_check;charset=utf8mb4' \
     --user=adelpos_license_app --signing-dir=/srv/adelpos-license/recovery/ensayo1/keys
+```
+
+Comprobación (no piden contraseña):
+
+```sh
 sudo env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/recovery/runtime.php php8.3 bin/preflight.php --require-signer
 sudo env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/recovery/runtime.php php8.3 bin/recovery-check.php \
     --against=/srv/adelpos-license/backup/archives/FECHA.anchor.json
 ```
 
-Las contraseñas que pidan son las de `adelpos_license_restore` (la importación) y la de `adelpos_license_app` (la configuración final).
-
 **Debes ver:** `preflight` correcto y `recovery-check` con las firmas, las evidencias y la auditoría verificadas contra el anclaje.
 
-**Al terminar el ensayo**, borra lo que se creó (contiene secretos sin cifrar):
+**Al terminar el ensayo**, primero quítale a `adelpos_license_app` los permisos sobre la base de ensayo. Se los dio `grants.php --database=adelpos_license_restore_check`, y MySQL **no** los quita al borrar la base: quedarían guardados, `verify-deployment.php` los marcaría como permisos de más, y una base que se creara después con ese nombre quedaría al alcance de la aplicación.
+
+Mira los permisos de la cuenta:
+
+```sh
+sudo mysql -e "SHOW GRANTS FOR 'adelpos_license_app'@'localhost';"
+```
+
+**Debes ver:** `GRANT USAGE ON *.* …`, las líneas de la base de trabajo (`` `adelpos_license`.`…` ``) y las de la base de ensayo (`` `adelpos_license_restore_check`.`…` ``), una por tabla.
+
+Hay que quitar **cada** línea que mencione `adelpos_license_restore_check`, y solo esas: un `REVOKE … FROM` con la misma lista de permisos y la misma tabla (y columnas) que su `GRANT … TO`. `grants.php` imprime esos mismos `GRANT`; `sed` cambia `GRANT` por `REVOKE` y `TO` por `FROM`. Primero revisa lo que genera, sin aplicarlo:
+
+```sh
+cd /srv/adelpos-license/app
+php8.3 bin/grants.php --database=adelpos_license_restore_check --user=adelpos_license_app \
+    | sed -e 's/^GRANT /REVOKE /' -e 's/ TO / FROM /'
+```
+
+**Debes ver:** solo líneas como `` REVOKE SELECT,INSERT ON `adelpos_license_restore_check`.`audit_events` FROM 'adelpos_license_app'@'localhost'; ``. Todas empiezan con `REVOKE`, todas dicen `adelpos_license_restore_check` y terminan en `FROM 'adelpos_license_app'@'localhost';`. Ninguna dice `` `adelpos_license`. `` (la base de trabajo).
+
+Si es así, aplícalo y comprueba:
+
+```sh
+php8.3 bin/grants.php --database=adelpos_license_restore_check --user=adelpos_license_app \
+    | sed -e 's/^GRANT /REVOKE /' -e 's/ TO / FROM /' | sudo mysql
+sudo mysql -e "SHOW GRANTS FOR 'adelpos_license_app'@'localhost';" | grep -c adelpos_license_restore_check
+```
+
+**Debes ver:** `0`: ninguna línea de `SHOW GRANTS` menciona ya la base de ensayo. Las de `adelpos_license` siguen ahí y no se tocan.
+
+**Si falla:** `There is no such grant defined for user 'adelpos_license_app' on host 'localhost' on table '…'` quiere decir que ese permiso ya no estaba (por ejemplo, el ensayo se detuvo antes de `grants.php`, o ya habías corrido el `REVOKE`). MySQL se detiene en ese error. Repite con `REVOKE IF EXISTS`, que avisa en lugar de detenerse, y vuelve a comprobar con `SHOW GRANTS`:
+
+```sh
+php8.3 bin/grants.php --database=adelpos_license_restore_check --user=adelpos_license_app \
+    | sed -e 's/^GRANT /REVOKE IF EXISTS /' -e 's/ TO / FROM /' | sudo mysql
+sudo mysql -e "SHOW GRANTS FOR 'adelpos_license_app'@'localhost';" | grep -c adelpos_license_restore_check
+```
+
+Solo cuando la comprobación dé `0`, borra la base, la cuenta del ensayo y los archivos (contienen secretos sin cifrar):
 
 ```sh
 sudo mysql -e "DROP DATABASE adelpos_license_restore_check; DROP USER 'adelpos_license_restore'@'localhost';"
@@ -581,6 +831,9 @@ Y abre el panel de AIDEX en su dominio e inicia sesión, como siempre. **Debes v
 | `502 Bad Gateway` | El pool no está corriendo o el socket no tiene los permisos | `sudo systemctl status php8.3-fpm`, `ls -l /run/php/adelpos-license.sock` (debe ser de `adelpos-license` con grupo `www-data`) y `sudo tail /srv/adelpos-license/shared/log/php-error.log` |
 | `503` en todo el sitio | Quedó el aviso de mantenimiento | `ls /srv/adelpos-license/shared/maintenance.flag`; bórralo si el trabajo terminó |
 | `503` con «Servicio no disponible» y un número de referencia | La aplicación no arrancó (configuración o base) | Busca ese número en `shared/log/php-error.log` y corre `preflight` |
+| `preflight` dice «MySQL rechazó la contraseña de la cuenta configurada. Revisa `DB_PASSWORD` en la configuración.», o `PDOException` con acceso denegado | El valor de `DB_PASSWORD` en `shared/config.php` no es la contraseña de `adelpos_license_app` | `sudoedit /srv/adelpos-license/shared/config.php` y corrige solo ese valor (si no tienes la contraseña, créala como en el paso 5, «Si falla»). Comprueba que el archivo siga `-rw------- 1 adelpos-license adelpos-license` con `sudo ls -l`; si no, `sudo chown adelpos-license:adelpos-license` y `sudo chmod 0600` sobre ese archivo. Después `sudo systemctl reload php8.3-fpm` y repite `preflight` |
+| «No se pudo conectar con MySQL. Revisa que el servicio esté activo y el DSN.» | MySQL está detenido, o el DSN de `shared/config.php` está mal | `sudo systemctl status mysql`; y `sudo grep DB_DSN /srv/adelpos-license/shared/config.php`, que debe decir `mysql:unix_socket=/var/run/mysqld/mysqld.sock;dbname=adelpos_license;charset=utf8mb4` |
+| `signing-key.php --action=activate` dice «La llave no existe en el entorno test» | Se usó el identificador de ejemplo (`adelpos-test-AAAAMM-1`) en lugar del real | Corre `--action=list` (paso 8) y usa el `kid` exacto de la llave en `staged` |
 | La API responde `TEMPORARY_UNAVAILABLE` al activar | No hay llave de firma activa del entorno `test` | Paso 8 y `preflight --require-signer` |
 | `403` «El panel no está disponible desde esta red» | `ADMIN_NETWORKS` no incluye tu red | Ajusta ese valor en `shared/config.php` y recarga PHP-FPM |
 | `429` «Demasiados intentos…» | El límite de Nginx o de la aplicación | Espera un minuto; si es la aplicación, 15 minutos |

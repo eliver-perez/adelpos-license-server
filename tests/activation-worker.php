@@ -8,6 +8,10 @@ $app = new AdelPos\License\App(
 	AdelPos\License\Infrastructure\Database::connect($config),
 	new AdelPos\License\Tests\FrozenClock(new DateTimeImmutable($job['now'] ?? '2026-09-25T12:00:00Z')),
 );
-// La acción de la API; por omisión, activar.
-$response = $app->activations->execute($job['action'] ?? 'activate', $job['input']);
+// La acción de la API; por omisión, activar. Un error del protocolo se responde como lo haría la API.
+try {
+	$response = $app->activations->execute($job['action'] ?? 'activate', $job['input']);
+} catch (AdelPos\License\Domain\ApiProblem $problem) {
+	$response = AdelPos\License\Domain\ApiResponse::error($problem, $job['input']['request_id'] ?? null);
+}
 echo AdelPos\License\Domain\Protocol::json(['status' => $response->status, 'body' => $response->body]);

@@ -40,6 +40,23 @@ final class View
 		self::$old = array_diff_key($input, array_flip(self::SECRET_FIELDS));
 	}
 
+	/** @var list<array{occurred_at: string, actor_name: ?string, operation: string, note: string}> */
+	private static array $conflict = [];
+
+	/**
+	 * Un formulario que chocó con el cambio de otro administrador: se vuelve a mostrar con lo escrito (sin
+	 * contraseñas ni códigos; las casillas «Entiendo…» y la nueva autenticación nunca se rellenan) y con la lista
+	 * de lo que cambió. Sin argumento, devuelve esa lista.
+	 */
+	public static function conflict(?string $form = null, array $input = [], ?array $changes = null): array
+	{
+		if ($changes !== null) {
+			self::remember((string) $form, $input);
+			self::$conflict = $changes;
+		}
+		return self::$conflict;
+	}
+
 	/** Valor de un campo: lo escrito si su formulario ($form) fue el rechazado; si no, $default. */
 	public static function old(string $name, mixed $default, string $form): string
 	{
@@ -363,6 +380,8 @@ final class View
 	/** Nombre en español de cada operación de la auditoría. */
 	public const ACTIONS = [
 		'license.administrative_updated' => 'Información administrativa actualizada',
+		'license.administrative.commercial_reference' => 'Referencia comercial cambiada',
+		'license.administrative.authorization_note' => 'Nota administrativa cambiada',
 		'credential.revealed' => 'Código consultado',
 		'document.generated' => 'Constancia generada',
 		'document.downloaded' => 'Constancia descargada',

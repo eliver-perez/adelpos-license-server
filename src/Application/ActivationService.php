@@ -64,10 +64,15 @@ final class ActivationService
 			$input['product_id'],
 			$requestBytes,
 		]);
-		if ($saved && $saved['channel'] === 'online' && $saved['response_body'] !== null) {
-			$this->authenticateSaved($saved, $input, $action, $digest);
-			$this->limitIdentity($input, $saved['public_key']);
-			return new ApiResponse((int) $saved['response_status'], $saved['response_body']);
+		if ($saved) {
+			// Contrato §8.7 (G-1): si el request_id ya existe, primero se compara el contenido. Distinto: 409
+			// REQUEST_CONFLICT sin verificar la prueba, sin consumir el desafío nuevo y sin guardar otra respuesta.
+			self::assertSameRequest($saved, $action, $digest);
+			if ($saved['response_body'] !== null) {
+				// Idéntico: la respuesta guardada. Su prueba ya se verificó al guardarla, y es la misma.
+				$this->limitIdentity($input, $saved['public_key']);
+				return new ApiResponse((int) $saved['response_status'], $saved['response_body']);
+			}
 		}
 		// Verify possession before reserving idempotency or taking business locks.
 		$challenge = $this->db->one('SELECT * FROM activation_challenges WHERE challenge_id=?', [
@@ -110,7 +115,8 @@ final class ActivationService
 				$input['product_id'],
 				$requestBytes,
 			]);
-			$this->authenticateSaved($record, $input, $action, $digest);
+			// Otra petición con el mismo request_id pudo guardarse mientras tanto: se compara igual.
+			self::assertSameRequest($record, $action, $digest);
 			if ($record['response_body'] !== null) {
 				return new ApiResponse((int) $record['response_status'], $record['response_body']);
 			}
@@ -370,13 +376,13 @@ final class ActivationService
 		}
 	}
 
-	private function authenticateSaved(array $record, array $input, string $action, string $digest): void
+	/**
+	 * Un request_id ya guardado solo admite el mismo contenido normalizado, por la misma vía y para la misma
+	 * acción. El digest cubre todos los campos, incluidos el desafío y la prueba: si coincide, la petición es
+	 * la misma que ya se verificó. Si no, REQUEST_CONFLICT, sin verificar la prueba (contrato §8.7).
+	 */
+	private static function assertSameRequest(array $record, string $action, string $digest): void
 	{
-		// Cross-channel attempts reach here only after their own online proof was verified.
-		if ($record['channel'] !== 'online') {
-			throw new ApiProblem('REQUEST_CONFLICT');
-		}
-		$this->verify($input['proof'], $record['proof_message'], $record['public_key']);
 		if (
 			$record['channel'] !== 'online' ||
 			$record['action'] !== $action ||
