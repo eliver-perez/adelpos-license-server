@@ -296,6 +296,60 @@ final class HttpApiTest extends TestCase
 		self::assertSame(0, (int) $app->db->execute('SELECT COUNT(*) FROM admin_sessions')->fetchColumn());
 		self::assertStringNotContainsString($license['secret'], file_get_contents($this->directory . '/server.log'));
 	}
+	public function testAReusedRequestIdBehavesOverHttpAsTheSharedFixtureDocuments(): void
+	{
+		// Contrato §8.7 y archivos de prueba del §13 («reintentos»): los mismos pasos que documenta
+		// contracts/v1/fixtures/vectors.json, ahora contra el servidor real por HTTP.
+		$steps = ContractSchemas::vectors()['request_conflicts'][0]['steps'];
+		$keys = $this->fixture->signingKeys();
+		$keys->generate('http-conflict-key', 'license');
+		$keys->activate('http-conflict-key', 'HTTP fixture');
+		$app = $this->fixture->app;
+		$actor = new \AdelPos\License\Application\Actor(
+			$app->auth->bootstrap('http-conflict@example.test', 'Admin', 'Fixture-Password-Only-2026!'),
+			'superadmin',
+		);
+		$customer = $app->catalog->saveCustomer($actor, Uuid::create(), null, [
+			'name' => 'HTTP conflict',
+			'contact_name' => 'Test',
+			'email' => '',
+			'state' => 'active',
+		]);
+		$license = $app->licenses->issue($actor, Uuid::create(), [
+			'customer_id' => $customer['id'],
+			'product_id' => 'adel_pos',
+			...MySqlFixture::terms(),
+		]);
+		$device = ['id' => Uuid::create(), 'pair' => sodium_crypto_sign_keypair()];
+		// Paso 0: activa.
+		$first = $this->signed('activate', $device, $license['secret']);
+		$activated = $this->http('/v1/activations', Protocol::json($first));
+		self::assertSame($steps[0]['expected_status'], $activated['status']);
+		// Paso 1: el mismo request_id con otro desafío, bien firmado: 409 REQUEST_CONFLICT con el mismo formato.
+		$second = $this->signed('activate', $device, $license['secret']);
+		$fresh = $second['request_id'];
+		$second['request_id'] = $first['request_id'];
+		$conflict = $this->http('/v1/activations', Protocol::json($second));
+		self::assertSame($steps[1]['expected_status'], $conflict['status']);
+		$expected = $steps[1]['expected_error'];
+		self::assertSame(
+			[$expected['code'], $expected['request_id'] === null ? null : $first['request_id'], $expected['details']],
+			[
+				$conflict['json']['error']['code'],
+				$conflict['json']['error']['request_id'],
+				$conflict['json']['error']['details'],
+			],
+		);
+		// Paso 2: el reintento idéntico recibe la misma respuesta del paso 0.
+		self::assertSame($activated['body'], $this->http('/v1/activations', Protocol::json($first))['body']);
+		// Paso 3: con un request_id nuevo, el desafío del paso 1 sigue disponible.
+		$second['request_id'] = $fresh;
+		self::assertSame(
+			$steps[3]['expected_status'],
+			$this->http('/v1/activations', Protocol::json($second))['status'],
+		);
+	}
+
 	public function testSelfServiceTransferThroughRealHttpFollowsTheContract(): void
 	{
 		// Cada respuesta se valida contra openapi.yaml en http(): la ruta, sus códigos y sus esquemas.

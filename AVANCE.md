@@ -3944,3 +3944,36 @@ Se quitaron **55 reglas** (contenido y orden, vigencia, `typ`, acceso, estado de
 | PHPUnit, **PHP 8.3.36**, con las Fases 3 y 4 juntas | **613 pruebas, 38 083 aserciones**, todas OK |
 | Playwright completo (el panel cambió) | OK, con la confirmación, la descarga y la sección de los desbloqueos |
 | `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos |
+
+---
+
+## Etapa 6 · Fase 5 — API, OpenAPI y casos de prueba
+
+Fecha: 2026-12-01. Estado: **cerrada**.
+
+### E6-5.1 Qué hay y dónde quedó
+
+| Pide la especificación | Dónde quedó |
+| --- | --- |
+| `server_time` en la respuesta del desafío (§8.1) | Fase 2: `ActivationService::challenge`, después de los otros tres campos; `ActivationsTest::testTheChallengeAnswersWithTheServerTimeAfterItsOtherFields` |
+| OpenAPI: `server_time`, el patrón de `license_key` (§8.3), la regla del `409 REQUEST_CONFLICT` y los dos esquemas | Fase 2: `contracts/v1/openapi.yaml`; `ContractFilesTest` compara rutas, campos, errores y ejemplos con el código, y el patrón de `license_key` con `ActivationCode::normalize` |
+| Todos los casos nuevos del §13 con `generate-fixtures.php --check`, y los cobros de ADEL POS Cloud con su resultado esperado | Fase 2: `contracts/v1/fixtures/` y `vectors.json` (licencias 1.1, funciones evaluadas, compatibilidad con `v1.0.0`, desbloqueos, reintento y 25 cobros). Los cobros los reproduce el servidor uno por uno (`CloudChargeTest`, Fase 3) |
+| El verificador de referencia ejecuta todos los casos, los nuevos y los de la 1.0 | Fase 2: `ContractFilesTest::testGoReferenceVerifierRunsEveryFixtureCase` |
+
+### E6-5.2 Lo que agrega esta fase
+
+`HttpApiTest::testAReusedRequestIdBehavesOverHttpAsTheSharedFixtureDocuments`: los cuatro pasos del caso de reintento de `vectors.json` (`request_conflicts`), contra el servidor real por HTTP: activa (200); el mismo `request_id` con otro desafío bien firmado responde 409 `REQUEST_CONFLICT` con el `request_id` y `details` del caso; el reintento idéntico recibe los mismos bytes del primer paso; y el desafío del segundo paso sirve con un `request_id` nuevo.
+
+### E6-5.3 Reglas comprobadas quitándolas una a la vez
+
+| Regla | Resultado |
+| --- | --- |
+| Comparar antes de verificar la prueba (G-1), ahora por HTTP | Detectada |
+
+### E6-5.4 Resultado
+
+| Comprobación | Resultado |
+| --- | --- |
+| PHPUnit, **PHP 8.3.36** | **614 pruebas, 38 106 aserciones**, todas OK |
+| `generate-fixtures.php --check` y verificador Go | OK (dentro de la suite) |
+| Playwright | No aplica: el panel no cambió |

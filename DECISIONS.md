@@ -819,3 +819,9 @@ La preparó un agente en una copia aislada, a partir del commit de la Fase 2; la
 | 7 | **Respuestas:** licencia revocada, sin computadora activa o con otra computadora: 409; `activation_id` mal formado: 400; sin motivo: 422; identidad: 401; cuenta de consulta: 403. | Los códigos del panel para cada caso. |
 | 8 | **Panel:** el botón «Generar desbloqueo de hora» en la barra de acciones, después de «Constancias», solo con computadora activa; la confirmación con el estilo de las operaciones sensibles (qué pasará, la computadora abreviada, «vence en 24 horas», motivo, «Entiendo…», contraseña y código); y la sección «Desbloqueos de hora» (`?section=unlocks`) con quién, cuándo, la computadora, el motivo, la vigencia («Vigente» o «Vencido») y el `unlock_id`, hasta 50 filas. | Especificación, Fases 4 y 6. |
 | 9 | **Una defensa no se puede comprobar quitándola:** que el entorno de la llave que firmó sea el del contenido. La llave activa sale del ámbito del entorno configurado y la llave foránea de `signing_scopes` impide que difieran; se conserva por paridad con `RevisionPublisher`. | Se registra para no darla por probada. |
+
+### Fase 5 — API, OpenAPI y casos de prueba
+
+| # | Decisión | Motivo |
+| --- | --- | --- |
+| 1 | **Lo que pide la Fase 5 se hizo en la Fase 2**, junto con los esquemas y el verificador: el `server_time` del desafío, el OpenAPI (con `server_time`, el patrón de `license_key`, la regla del `409 REQUEST_CONFLICT` y los dos esquemas) y todos los casos nuevos del §13, generados y comprobados con `--check`, que el verificador de referencia ejecuta junto con los de la 1.0 (DECISIONS, Fase 2, n.º 4 y 5). Esta fase agrega la comprobación que faltaba contra el servidor real. | El generador, el verificador y el OpenAPI se prepararon a la vez y sus pruebas comparan las respuestas reales del servidor. |
