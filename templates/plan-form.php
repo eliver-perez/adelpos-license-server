@@ -174,8 +174,8 @@ $currentJson = json_encode($current, JSON_THROW_ON_ERROR);
 					escribe a mano al cobrar.
 				</div>
 				<div class="section-heading mt-5">
-					<span>ADEL POS Cloud</span>
-					<h2>Función incluida</h2>
+					<span>04</span>
+					<h2>ADEL POS Cloud</h2>
 				</div>
 				<label class="form-check">
 					<input
@@ -214,7 +214,7 @@ $currentJson = json_encode($current, JSON_THROW_ON_ERROR);
 				<?php endif; ?>
 				<?php if (!$isNew): ?>
 					<div class="section-heading mt-5">
-						<span>04</span>
+						<span>05</span>
 						<h2>¿A qué licencias aplican los cupos nuevos?</h2>
 					</div>
 					<div class="stack-form">

@@ -1,6 +1,6 @@
 # Arquitectura del servidor de licencias de AD-EL POS
 
-Este documento describe el código tal como queda al cerrar la etapa 5, en la versión **1.0.0**. Todo lo que el servidor firma, recibe y devuelve sigue el contrato [docs/CONTRATO_LICENCIAS_ADEL_POS.md](docs/CONTRATO_LICENCIAS_ADEL_POS.md), cuya forma exacta está en [contracts/v1/](contracts/v1/README.md). Lo que queda para después está en la sección 14.
+Este documento describe el código tal como queda al cerrar la etapa 6, en la versión **1.1.0** (contrato V1.1). Todo lo que el servidor firma, recibe y devuelve sigue el contrato [docs/CONTRATO_LICENCIAS_ADEL_POS.md](docs/CONTRATO_LICENCIAS_ADEL_POS.md), cuya forma exacta está en [contracts/v1/](contracts/v1/README.md). Lo que queda para después está en la sección 14.
 
 ## 1. Límites del sistema
 
@@ -205,14 +205,29 @@ Reglas comunes:
 | Integración | [docs/INTEGRACION_ADEL_POS.md](docs/INTEGRACION_ADEL_POS.md) | Orientación para integrar las licencias en AD-EL POS; remite al contrato |
 | ADEL POS Cloud | [docs/INTEGRACION_CLOUD.md](docs/INTEGRACION_CLOUD.md) | Orientación para verificar las licencias en la nube (§10.1); remite al contrato |
 
-## 14. Pendiente para después
+## 14. Contrato V1.1, ADEL POS Cloud y desbloqueo de hora (etapa 6)
+
+| Pieza | Dónde | Qué hace |
+| --- | --- | --- |
+| Contenido 1.1 | `Domain\LicenseContent` y `RevisionPublisher::functions` | Firma `schema_version: "1.1"` con `features` y `feature_terms` (`source`, `until`, `grace_days`), exactamente con las mismas claves; la única función es `cloud`. Los módulos del catálogo ya no se firman: uno habilitado por datos anteriores impide firmar |
+| Quién tiene la función | `Domain\CloudEntitlement` y `CloudService::decide` | En cada decisión comercial (activación, renovación, conversión, cambio de plan, cambio programado, catálogo): por plan si el plan la incluye, como agregado mientras su `until` no pase, o sin ella. La guardan las columnas `cloud_*` de la licencia y cada cambio queda en `license_cloud_events` |
+| Cobro del agregado | `Domain\CloudCharge` y `Domain\CalendarPeriod` | Contrato §11.5: cortes de la licencia (suscripción, sin pasar de `expires_at`) o día y hora del primer pago (perpetua); primer pago proporcional con redondeo a centavos; 5 días de tolerancia para el pago siguiente. `CloudService::addonPayment` lo registra con el concepto `cloud_addon` y firma la revisión |
+| Catálogo | `PlanService` y `CloudService::setAddonPrice` | «Incluye ADEL POS Cloud» en el plan, con la vista previa y la confirmación en el servidor al quitarla (alerta `cloud_plan_removed`); el precio mensual del agregado por producto, solo el superadministrador |
+| Desbloqueo de hora | `Application\TimeUnlocks` y `Domain\UnlockContent` | Contrato §9.3: el `.unlock` firmado con `typ` `adelpos-unlock+jws` para la activación vigente, con motivo y nueva autenticación; se registra en `license_unlocks` sin el archivo |
+| Compatibilidad | `tests/Unit/LegacyVerifierCompatibilityTest.php` | El verificador de la etiqueta `v1.0.0` acepta todas las licencias 1.1 de los archivos de prueba y rechaza los mismos casos por el mismo motivo |
+| Correcciones del primer despliegue | `ActivationService`, `OfflineService`, `bin/configure.php`, `bin/console.php` | G-1 (`409 REQUEST_CONFLICT` antes de verificar la prueba), `server_time` del desafío, la solicitud sin internet repetida, la prueba de conexión al configurar y los mensajes de la consola. Un formulario con versión que llega tarde muestra qué cambió (`Problem::stale`) |
+
+Las migraciones `010` a `012` agregan lo anterior sin tocar las publicadas; la sección 14 de [DEPLOY_UBUNTU_24_04.md](DEPLOY_UBUNTU_24_04.md) lleva el VPS de `v1.0.0` a `v1.1.0`.
+
+## 15. Pendiente para después
 
 No quedan marcas `PENDIENTE` en el código.
 
 | Parte | Cómo queda | Cuándo |
 | --- | --- | --- |
-| Despliegue en `licensing.sicrat.com` | La guía y su verificación están listas | Lo hace el propietario |
+| Despliegue en `licensing.sicrat.com` | La guía, su verificación y la actualización de `v1.0.0` a `v1.1.0` (sección 14 de la guía) están listas | Lo hace el propietario |
 | Producción | Llaves de producción y dominio definitivo: otro servidor, con otra base y otras llaves (contrato §3) | Sin etapa asignada |
 | Integración en AD-EL POS | Guía de orientación y archivos del contrato | Etapa de integración de AD-EL POS |
-| Avisos por correo y a los clientes por cambios del catálogo; pasarela de pagos, facturación e impuestos | Fuera de V1.0 | Sin etapa asignada |
-| Contrato | V1.0 definitivo, con las 37 aclaraciones incorporadas | Un cambio espera a la versión 1.1 |
+| Avisos por correo y a los clientes por cambios del catálogo; pasarela de pagos, facturación e impuestos | Fuera de V1.1 | Sin etapa asignada |
+| Desbloqueo de hora en línea, reembolsos y consulta directa de ADEL POS Cloud al servidor | Fuera de V1.1 (contrato §15) | Sin etapa asignada |
+| Contrato | V1.1, compatible con la 1.0; dos detalles de texto para la versión siguiente (§4 y §4.1 sobre una `source` desconocida; §9.3 cita una §10.2 que no existe) | Consultas al propietario del cierre de la etapa 6 |

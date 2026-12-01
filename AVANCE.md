@@ -4064,3 +4064,102 @@ Fecha: 2026-12-01. Estado: **cerrada**.
 | PHPUnit, **PHP 8.3.36** | **628 pruebas, 38 486 aserciones**, todas OK |
 | Playwright | No aplica: el panel no cambió |
 | `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos |
+
+---
+
+## Etapa 6 · Fase 8 — Cierre de la etapa
+
+Fecha: 2026-12-01. Estado: **cerrada**. Versión **1.1.0**, etiqueta `v1.1.0` en el commit de esta fase. No se subió nada al remoto ni se entró al VPS.
+
+### E6-8.1 Verificación completa
+
+| Comprobación | Resultado |
+| --- | --- |
+| PHPUnit, **PHP 8.3.36** (la versión del VPS) | **628 pruebas, 38 486 aserciones**, todas OK, sin omitidas (4 min 4 s), en el árbol final. Antes, también en verde con los documentos actualizados y sin la corrección del formulario del plan |
+| PHPUnit, **PHP 8.5.7** con su PHP-FPM (una sola vez, en el cierre) | **628 pruebas, 38 486 aserciones**, todas OK, sin omitidas (5 min 28 s) |
+| Playwright completo (`php tests/run-panel-tests.php all`): panel, ciclo comercial, transferencias, sin internet, dispositivos de confianza, ADEL POS Cloud y desbloqueo de hora, en escritorio (1440 px) y en teléfono (390 px) | OK en 5 min 6 s; 61 capturas; datos sintéticos eliminados |
+| Verificador Go 1.25.5 (`go run -C contracts/v1/verify . ../fixtures/vectors.json`) | OK. De la 1.0: 20 licencias, 17 casos negativos, 10 de revisión, 13 estados temporales, 4 pruebas de posesión y 3 `.licreq`. De la 1.1: 8 licencias con funciones, 6 que solo evalúa el cliente, 6 casos negativos de funciones, 34 evaluaciones de funciones, 17 casos para el verificador `v1.0.0`, 1 desbloqueo válido, 23 casos de desbloqueo y 1 de reintento |
+| `contracts/v1/generate-fixtures.php --check` | Sin cambios: también los 40 casos de fechas, los 11 de bonificación y los 25 cobros de ADEL POS Cloud |
+| Compatibilidad con el verificador de la etiqueta `v1.0.0` (`LegacyVerifierCompatibilityTest`, dentro de la suite) | Acepta las 14 licencias 1.1 y rechaza los 3 casos por el mismo motivo que el verificador 1.1. No hizo falta detener la etapa |
+| Un `.unlock` generado por el servidor, en el verificador de referencia (`TimeUnlockTest`, dentro de la suite) | Lo acepta como desbloqueo y lo rechaza como licencia, y al revés |
+| `npm run format:check` | Sin diferencias |
+| `bin/check-secrets.php` | Sin hallazgos en 336 archivos |
+| Paquete (`bin/build-release.php`) | 189 archivos, sin `vendor/`, con `RELEASE.json` y su `.sha256`; incluye las migraciones `010` a `012`, `contracts/v1/unlock.schema.json`, `docs/INTEGRACION_CLOUD.md` y el contrato V1.1 |
+| Marcas `PENDIENTE` en el código | 0 (`StageClosureTest`) |
+| Contrato | Sin cambios desde la Fase 0 e idéntico a `CONTRATO_LICENCIAS_ADEL_POS_v4.md`: SHA-256 `bb0e1cfed215ec58d7b63fa1535ff3c66ee62c1266caba00e67aa6370edf0341` (`StageClosureTest`) |
+| Bases y usuarios `adelpos_license_test_*` | 0 y 0 |
+
+### E6-8.2 Documentación
+
+`README.md`, `ARCHITECTURE.md` (sección 14 nueva, «Contrato V1.1, ADEL POS Cloud y desbloqueo de hora»; «Pendiente para después» pasa a la 15), `SCHEMA.md`, `SECURITY.md`, `OPERATIONS.md` y `TEST_PLAN.md` describen la versión 1.1.0 y el contrato V1.1. `docs/PANEL.md`, `docs/INTEGRACION_ADEL_POS.md`, `docs/INTEGRACION_CLOUD.md`, `DEPLOY_UBUNTU_24_04.md` (sección 14, de `v1.0.0` a `v1.1.0`) y `contracts/v1/` quedaron al día en sus fases.
+
+### E6-8.3 Cifras por fase
+
+| Fase | Commit | Qué | Pruebas (PHP 8.3) | Reglas quitadas | Playwright |
+| --- | --- | --- | --- | --- | --- |
+| Partida | `309dcff` | Cierre de la etapa 5, etiqueta `v1.0.0` | 506 | — | — |
+| 0 | `5fd289d` | Adopción del contrato V1.1 y formato del código comercial | 511 | 4 | No aplica |
+| 1 | `813b579` | Correcciones del primer despliegue y G-1 | 531 | 54 | OK |
+| 2 | `e214339` | Contenido firmado 1.1 y verificador | 572 | 62 | OK |
+| 3 | `d699a14` | Reglas comerciales de ADEL POS Cloud | 599 | 51 | OK |
+| 4 | `78ca360` | Desbloqueo de hora | 613 | 55 (54 detectadas) | OK |
+| 5 | `cdc1739` | API, OpenAPI y casos de prueba | 614 | 1 | No aplica |
+| 6 | `7b10a48` | Panel | 616 | 12 | OK |
+| 7 | `af5893a` | Documentación y actualización del VPS | 628 | 65 | No aplica |
+| 8 | este commit | Cierre y versión 1.1.0 | 628 | — (documentos y el número de un bloque del formulario del plan) | OK |
+
+En total se quitaron **304 reglas**, una a la vez, y **303 se detectan**. La que no se detecta es una defensa duplicada de `RevisionPublisher` que ninguna entrada puede disparar (DECISIONS, sección 20, Fase 4, n.º 9). Las que al principio no se detectaban se resolvieron reforzando la prueba o quitando la condición redundante: dos en la Fase 2, dos en la Fase 6 y tres en la Fase 7, descritas en su fase.
+
+Las Fases 2 (verificador Go), 4 (desbloqueo) y 7 (guías y `verify-deployment`) las preparó un agente en una copia aislada del repositorio; las integré con su historia por fase y corrí la suite completa en el resultado.
+
+### E6-8.4 Capturas revisadas
+
+Del recorrido completo de Playwright, en `var/screenshots/` (git lo ignora), con los datos sintéticos de `tests/prepare-panel.php`. Revisadas en este cierre, una por una:
+
+| Captura | Qué se revisó |
+| --- | --- |
+| `license-cloud-active-desktop.png` | La sección «ADEL POS Cloud» de una perpetua con el agregado: «Agregado mensual» en azul, hasta cuándo, con tolerancia, próximo corte, precio del catálogo, «Registrar pago del agregado» y «Quitar agregado», y el historial con el pago de $300.00 MXN |
+| `license-cloud-addon-desktop.png` | Activar el agregado en una perpetua: primer pago, mes completo, el día de los cortes a la hora del pago y la columna de confirmación con el monto sugerido |
+| `plan-cloud-desktop.png` | El plan con «Incluye ADEL POS Cloud» marcada y la vista previa de quitarla: cuántas licencias y clientes la perderían. **Aquí encontré un defecto:** el círculo numerado del bloque decía «ADEL POS Cloud» partido en tres líneas. Ahora es el bloque 04, «ADEL POS Cloud», y el de los cupos nuevos pasa a ser el 05 (DECISIONS, sección 20, Fase 8, n.º 5); la captura del recorrido final ya lo muestra corregido |
+| `unlock-confirm-desktop.png` | El desbloqueo de hora: para qué computadora, qué hace y qué no, motivo, «Entiendo…» y la contraseña |
+| `license-unlocks-desktop.png` | La sección «Desbloqueos de hora»: cada uno con su computadora, vigencia, motivo y quién lo generó, sin el archivo |
+
+Las demás pantallas nuevas (`plans-cloud`, `license-cloud-section`, `license-cloud-remove` y sus versiones de teléfono) se revisaron en la Fase 6, y las del desbloqueo en la Fase 4; en el cierre se comprobó que el recorrido las generara todas, sin desbordamiento a 390 px.
+
+### E6-8.5 Consultas al propietario
+
+Decisiones que tomé con el criterio más conservador coherente con el contrato. **Ninguna cambia el contrato**, que no se modificó después de adoptarlo. Las dos primeras son detalles de su texto para la versión siguiente. Cada una tiene su alternativa:
+
+| # | Decisión aplicada | Alternativa | Dónde |
+| --- | --- | --- | --- |
+| 1 | **Contrato: §4 y §4.1 se contradicen** sobre una `source` desconocida (§4 la cuenta entre los problemas que desactivan la función; §4.1 dice que no la desactiva). El verificador, los casos de prueba y las guías siguen el §4.1, la regla específica: una `source` de texto con otro valor deja la función activa; una que no es texto la deja inactiva. **Conviene corregir el texto en la versión siguiente del contrato.** | Seguir el §4: cualquier `source` distinta de `plan` o `addon` desactiva la función | Fase 2, n.º 5 |
+| 2 | **Contrato: §9.3 cita «§10.1 y §10.2»**, pero no existe §10.2. Se interpretó como §10, puntos 1 y 2 (encabezado, firma, `kid` y entorno). Conviene corregirlo | — | Fase 2, n.º 5 |
+| 3 | **Formato del código comercial:** el normalizador quitaba con `trim()` también tabuladores, saltos de línea y nulos de los extremos; ahora solo espacios, como dice §8.3. No cambia nada observable (por la API esos caracteres se rechazan antes) y por eso no se detuvo la etapa | Dejarlo como estaba | Fase 0, n.º 2 |
+| 4 | **Un `license_key` vacío, de más de 256 caracteres o con caracteres de control** recibe `400 INVALID_REQUEST` (la validación general de cada campo, §8.7), no `404 LICENSE_NOT_FOUND`. Así era en la 1.0; la 1.1 dice «cualquier otro texto es un código mal formado» | Responder 404 a cualquier texto que no sea un código bien formado | Fase 0 |
+| 5 | **`configure.php`:** si MySQL no responde (error 2002) dice «No se pudo conectar con MySQL…», no «Revisa la contraseña»; y prueba la conexión sin elegir la base (la cuenta todavía no tiene permisos en la instalación) | Siempre el mensaje de la contraseña | Fase 1, n.º 3 |
+| 6 | **Mensajes de la consola sin comillas invertidas**, y con `--user` (`migrate.php`, `signing-key.php`) dice que se rechazó la contraseña escrita, no `DB_PASSWORD` | El texto literal de la especificación | Fase 1, n.º 4 |
+| 7 | **Conflicto al guardar (1.4) en todos los formularios con versión**, no solo los de la licencia; «Qué cambió» sale del historial o de la auditoría | Solo los de la licencia | Fase 1, n.º 5 |
+| 8 | **Los módulos del catálogo de productos ya no se habilitan**, y un módulo habilitado por datos anteriores impide firmar hasta deshabilitarlo (la guía de actualización comprueba que no haya ninguno) | Descartarlos en silencio al firmar | Fase 2, n.º 2 |
+| 9 | **Desbloqueo en el verificador:** contenido exacto (campos de más: inválido); `schema_version` que no empieza con «1.» es incompatible y otro 1.x distinto de 1.1 es inválido; la hora local se acepta en `[issued_at − 10 min, expires_at)`; no exige que `expires_at` sea `issued_at` + 24 h (el servidor sí) | Ignorar campos desconocidos; aceptar cualquier 1.x; incluir `expires_at`; exigir las 24 h en el cliente | Fase 2, n.º 5 |
+| 10 | **La fecha de pago del agregado** no puede ser anterior al último pago de la licencia, de cualquier concepto | Solo al último pago del agregado | Fase 3, n.º 6 |
+| 11 | **El agregado se puede activar sobre una suscripción que conserva la función por plan** después de que su plan dejó de incluirla | No venderlo hasta que pase el `until` que conserva | Fase 3, n.º 7 |
+| 12 | **Subir una suscripción a un plan que no la incluye** (por cupos) la conserva hasta el vencimiento pagado anterior, como una bajada | Quitarla en ese momento | Fase 3, n.º 2 |
+| 13 | **La función por plan que el plan dejó de incluir** se deja de firmar en la primera decisión posterior a su tolerancia (renovación, cambio de plan…) | Firmarla para siempre con su `until` vencido | Fase 3, n.º 2 |
+| 14 | **Quitar ADEL POS Cloud de un plan exige confirmarlo también en el servidor** | Solo en el panel | Fase 3, n.º 8 |
+| 15 | **Una licencia personalizada** no la recibe por la propagación del catálogo (no «sigue al plan»), pero sí en su decisión siguiente, por ejemplo al renovar | Propagarla también a las personalizadas | Fase 3, n.º 9 |
+| 16 | **Desbloqueo de hora:** superadministrador y operador sin permiso adicional; el formulario lleva la computadora (no la versión de la licencia); un segundo envío del mismo formulario no firma otro; no se guarda el SHA-256 del archivo; el nombre usa la hora en la zona del cliente; `Content-Type: application/jose` | Permiso «descargar archivos sin internet»; `row_version`; guardar el SHA-256; UTC; `text/plain` | Fase 4, n.º 1 a 6 |
+| 17 | **Quitar el agregado no pide nueva autenticación** (motivo obligatorio y «Entiendo…») | Pedirla, como al revocar | Fase 6, n.º 3 |
+| 18 | **`verify-deployment` comprueba el `server_time` del desafío en el código instalado, no con una petición real** (la petición escribiría en `activation_challenges` y `rate_limit_buckets`, y el comando no modifica nada); una revisión 1.0 anterior a la actualización da OK | La petición real con esas dos tablas exceptuadas; advertir mientras quede una revisión 1.0 | Fase 7 |
+| 19 | **Paso atrás de la actualización:** restaurar el respaldo previo en una base nueva `adelpos_license_restaurada` con la cuenta de migración, quitarle todo a la de la aplicación y volver a dar sus permisos; solo si no se firmó nada después de la migración 010 (si no, consultar) | Una cuenta de restauración y otra configuración, como en el ensayo 12.3 | Fase 7 |
+| 20 | **Entorno de pruebas:** el servicio de MySQL estaba detenido y la MariaDB de XAMPP ocupaba el puerto; sin `sudo`, las pruebas corrieron con el mismo binario `mysqld` 8.0.46 como proceso del usuario, con sus datos en una carpeta temporal, el mismo socket y la misma cuenta | Arrancar el servicio de MySQL del sistema | AVANCE, inicio de la etapa |
+
+### E6-8.6 Pendiente para después
+
+| Qué | Quién |
+| --- | --- |
+| Actualizar el VPS de `v1.0.0` a `v1.1.0` con `DEPLOY_UBUNTU_24_04.md`, sección 14, y correr `bin/verify-deployment.php` | El propietario |
+| Configurar en el panel qué planes incluyen ADEL POS Cloud y el precio mensual del agregado (ninguno al empezar) | El propietario |
+| Corregir en la versión siguiente del contrato el §4 frente al §4.1 y la cita de §10.2 del §9.3 (consultas 1 y 2) | El propietario |
+| Integración en AD-EL POS con `docs/INTEGRACION_ADEL_POS.md` | Etapa de integración |
+| Verificar las licencias en ADEL POS Cloud con `docs/INTEGRACION_CLOUD.md` | Proyecto ADEL POS Cloud |
+| Desbloqueo de hora en línea, reembolsos y consulta directa de ADEL POS Cloud al servidor (contrato §15); llaves de producción y dominio definitivo; avisos por correo, pasarela de pagos, facturación e impuestos | Sin etapa asignada |

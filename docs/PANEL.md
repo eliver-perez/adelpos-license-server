@@ -134,7 +134,7 @@ El título dice la operación en palabras del propietario: «Cambio de plan: sub
 ### 3.6 Planes
 
 - **Catálogo:** una fila por plan, con sus cupos, un precio por columna (mensual, trimestral, semestral, anual, perpetua y mantenimiento), cuántas licencias lo siguen y su estado.
-- **Formulario** por bloques: nombre, cupos, precios y, al editar, **«¿A qué licencias aplican los cupos nuevos?»** con un ejemplo («Si subes las cajas de 3 a 4, una licencia de este plan con 3 cajas pasa a 4; una personalizada no cambia») y **el número de licencias que cambiarían y de revisiones que se firmarían**, que se recalcula al escribir los cupos, antes de guardar.
+- **Formulario** por bloques: nombre, cupos, precios, ADEL POS Cloud (§3.8) y, al editar, **«¿A qué licencias aplican los cupos nuevos?»** con un ejemplo («Si subes las cajas de 3 a 4, una licencia de este plan con 3 cajas pasa a 4; una personalizada no cambia») y **el número de licencias que cambiarían y de revisiones que se firmarían**, que se recalcula al escribir los cupos, antes de guardar.
 
 ### 3.7 Alertas, sin internet, seguridad y administradores
 

@@ -7,7 +7,7 @@ Servidor de licencias de **AD-EL POS**, el punto de venta para restaurantes. Es 
 - **API `/v1`:** activación en línea con desafío y prueba de posesión, transferencia por autoservicio, consulta de actualización y desactivación.
 - **Flujo sin internet:** el panel importa una solicitud `.licreq`, el propietario la aprueba y entrega un archivo `.lic` firmado.
 
-> **Estado: etapa 5 cerrada, versión 1.0.0 (etiqueta `v1.0.0`).** El panel es el definitivo, las constancias tienen su diseño final sin montos, Nginx limita los intentos con el formato de error del contrato, y [DEPLOY_UBUNTU_24_04.md](DEPLOY_UBUNTU_24_04.md) y `bin/verify-deployment.php` dejan listo el despliegue en `licensing.sicrat.com`, que hace el propietario. **La API cumple completo el contrato.** El servidor firma, recibe y devuelve exactamente lo que define el contrato de licencias V1.0 definitivo ([docs/CONTRATO_LICENCIAS_ADEL_POS.md](docs/CONTRATO_LICENCIAS_ADEL_POS.md)): contenido de la licencia, entornos de firma `test` y `production`, fechas de calendario, API en línea (con la transferencia por autoservicio, `TRANSFER_LIMIT` y `transfer_available`) y archivos sin internet. Administra además la vida comercial completa de una licencia **sin cambiar el contenido firmado** (etapa 3), y desde la etapa 4 la confirmación de las transferencias por la computadora anterior, su liberación manual y las alertas del panel. La forma exacta está publicada en [contracts/v1/](contracts/v1/README.md). Lo que queda está en [Pendiente para después](#pendiente-para-después). El avance y las cifras de pruebas están en [AVANCE.md](AVANCE.md).
+> **Estado: etapa 6 cerrada, versión 1.1.0 (etiqueta `v1.1.0`).** Contrato **V1.1**, compatible con las instalaciones 1.0: las licencias se firman con `schema_version: "1.1"` y `feature_terms`; **ADEL POS Cloud** (la función `cloud`, por plan o como agregado mensual, con sus reglas de cobro y su panel); el **desbloqueo de hora** `.unlock` generado desde el panel; la corrección de G-1 (`409 REQUEST_CONFLICT` antes de verificar la prueba), el `server_time` del desafío y las correcciones del primer despliegue. [DEPLOY_UBUNTU_24_04.md](DEPLOY_UBUNTU_24_04.md), sección 14, tiene el paso del VPS de `v1.0.0` a `v1.1.0`. Desde la etapa 5: el panel definitivo, las constancias sin montos y Nginx con límites de intentos. **La API cumple completo el contrato.** El servidor firma, recibe y devuelve exactamente lo que define el contrato de licencias V1.1 ([docs/CONTRATO_LICENCIAS_ADEL_POS.md](docs/CONTRATO_LICENCIAS_ADEL_POS.md)): contenido de la licencia, entornos de firma `test` y `production`, fechas de calendario, API en línea (con la transferencia por autoservicio, `TRANSFER_LIMIT` y `transfer_available`) y archivos sin internet. Administra además la vida comercial completa de una licencia **sin cambiar el contenido firmado** (etapa 3), y desde la etapa 4 la confirmación de las transferencias por la computadora anterior, su liberación manual y las alertas del panel. La forma exacta está publicada en [contracts/v1/](contracts/v1/README.md). Lo que queda está en [Pendiente para después](#pendiente-para-después). El avance y las cifras de pruebas están en [AVANCE.md](AVANCE.md).
 
 ## Requisitos
 
@@ -160,17 +160,18 @@ No quedan marcas `PENDIENTE` en el código.
 
 | Qué falta | Cuándo |
 | --- | --- |
-| Desplegar en `licensing.sicrat.com` con [DEPLOY_UBUNTU_24_04.md](DEPLOY_UBUNTU_24_04.md) y comprobarlo con `bin/verify-deployment.php` | Lo hace el propietario |
+| Actualizar `licensing.sicrat.com` de `v1.0.0` a `v1.1.0` con [DEPLOY_UBUNTU_24_04.md](DEPLOY_UBUNTU_24_04.md), sección 14, y comprobarlo con `bin/verify-deployment.php` | Lo hace el propietario |
 | Integrar las licencias en AD-EL POS ([docs/INTEGRACION_ADEL_POS.md](docs/INTEGRACION_ADEL_POS.md)) | Etapa de integración de AD-EL POS |
 | Verificar las licencias en ADEL POS Cloud ([docs/INTEGRACION_CLOUD.md](docs/INTEGRACION_CLOUD.md)) | Proyecto ADEL POS Cloud |
 | Llaves de producción y dominio definitivo: otro servidor, con otra base y otras llaves | Sin etapa asignada |
 | Avisos por correo y a los clientes por cambios del catálogo (decisión 9 del propietario); pasarela de pagos, facturación e impuestos | Sin etapa asignada |
+| Desbloqueo de hora en línea, reembolsos y consulta directa de ADEL POS Cloud al servidor de licencias (contrato §15) | Sin etapa asignada |
 
 ## Contrato
 
 | Dónde | Qué es |
 | --- | --- |
-| [docs/CONTRATO_LICENCIAS_ADEL_POS.md](docs/CONTRATO_LICENCIAS_ADEL_POS.md) | El contrato V1.0 definitivo. Es la fuente de verdad y no se modifica |
+| [docs/CONTRATO_LICENCIAS_ADEL_POS.md](docs/CONTRATO_LICENCIAS_ADEL_POS.md) | El contrato V1.1, compatible con la 1.0 (sus cambios están en su Anexo B). Es la fuente de verdad y no se modifica |
 | [contracts/v1/license.schema.json](contracts/v1/license.schema.json) | Contenido de la licencia firmada, en JSON Schema 2020-12 |
 | [contracts/v1/openapi.yaml](contracts/v1/openapi.yaml) | API en línea, en OpenAPI 3.1 |
 | [contracts/v1/fixtures/](contracts/v1/fixtures/) | Archivos de prueba compartidos, con llaves públicas de prueba |
@@ -193,7 +194,7 @@ La versión 1.0 definitiva, adoptada al empezar la etapa 5, incorpora las 37 acl
 | [docs/INTEGRACION_CLOUD.md](docs/INTEGRACION_CLOUD.md) | Orientación para verificar las licencias en ADEL POS Cloud (no sustituye al contrato) |
 | [DECISIONS.md](DECISIONS.md) | Decisiones del propietario y técnicas, y procedencia |
 | [AVANCE.md](AVANCE.md) | Avance de las etapas 1 a 5, cifras de pruebas y verificación |
-| [docs/CONTRATO_LICENCIAS_ADEL_POS.md](docs/CONTRATO_LICENCIAS_ADEL_POS.md) | Contrato de licencias V1.0 definitivo entre este servidor y AD-EL POS |
+| [docs/CONTRATO_LICENCIAS_ADEL_POS.md](docs/CONTRATO_LICENCIAS_ADEL_POS.md) | Contrato de licencias V1.1 entre este servidor, AD-EL POS y ADEL POS Cloud |
 | [contracts/v1/README.md](contracts/v1/README.md) | Esquema, OpenAPI, archivos de prueba y verificador de referencia |
 
 ## Procedencia
