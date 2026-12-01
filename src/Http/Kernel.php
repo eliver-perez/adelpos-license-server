@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace AdelPos\License\Http;
 
 use AdelPos\License\App;
-use AdelPos\License\Application\{Actor, TrustedDevices};
+use AdelPos\License\Application\{Actor, TimeUnlocks, TrustedDevices};
 use AdelPos\License\Domain\{Input, Problem};
 use AdelPos\License\Infrastructure\ReadRepository;
 use BaconQrCode\Renderer\{ImageRenderer, Image\SvgImageBackEnd, RendererStyle\RendererStyle};
@@ -480,7 +480,7 @@ final class Kernel
 		}
 		if (
 			preg_match(
-				'~^/admin/licenses/([a-f0-9-]{36})/(reveal|reissue|revoke|release|transfer-release)$~',
+				'~^/admin/licenses/([a-f0-9-]{36})/(reveal|reissue|revoke|release|transfer-release|unlock)$~',
 				$this->path,
 				$matches,
 			) &&
@@ -503,6 +503,26 @@ final class Kernel
 				Input::text($_POST, 'code', 6),
 			);
 			$this->redirect('/admin/licenses/' . $matches[1] . '?notice=transfer-released');
+			return;
+		}
+		if (preg_match('~^/admin/licenses/([a-f0-9-]{36})/unlock$~', $this->path, $matches) && $method === 'POST') {
+			// Desbloqueo de hora (contrato §9.3): el servicio exige el rol, el motivo y la nueva autenticación, y
+			// devuelve el archivo firmado, que se descarga sin guardar una copia.
+			$unlock = $this->app->unlocks->generate(
+				$this->actor,
+				$operationId,
+				$matches[1],
+				$_POST,
+				$this->password('password'),
+				Input::text($_POST, 'code', 6),
+			);
+			if (!isset($unlock[TimeUnlocks::FILE])) {
+				// El formulario ya había generado su desbloqueo: el archivo no se guarda, así que no se entrega otra vez.
+				$this->redirect('/admin/licenses/' . $matches[1] . '?section=unlocks&notice=unlock-replayed');
+				return;
+			}
+			// JWS Compact (RFC 7515), como un .lic, con el tipo de medio registrado para esa forma.
+			$this->download($unlock[TimeUnlocks::FILE], $unlock['filename'], 'application/jose');
 			return;
 		}
 		if (preg_match('~^/admin/licenses/([a-f0-9-]{36})/release$~', $this->path, $matches) && $method === 'POST') {
@@ -959,11 +979,12 @@ final class Kernel
 		match ($operation) {
 			'reveal' => $this->actor->requirePermission('credentials.reveal'),
 			'reissue' => $this->actor->requireRole(['superadmin', 'operator']),
+			'unlock' => $this->actor->requireRole(TimeUnlocks::ROLES),
 			default => $this->actor->requireRole(['superadmin']),
 		};
 		$license = $this->app->read->license($licenseId, 1, 'computers');
 		$available = match ($operation) {
-			'release' => $license['active'] !== null && $license['commercial_status'] === 'issued',
+			'release', 'unlock' => $license['active'] !== null && $license['commercial_status'] === 'issued',
 			'transfer-release' => $license['pending_transfer'],
 			default => $license['commercial_status'] === 'issued',
 		};
@@ -976,6 +997,7 @@ final class Kernel
 			'revoke' => 'Revocar la licencia',
 			'release' => 'Recuperar plaza por computadora averiada',
 			'transfer-release' => 'Liberar el contador de autoservicio',
+			'unlock' => 'Generar desbloqueo de hora',
 		];
 		$this->render('license-confirm', [
 			'title' => $titles[$operation],

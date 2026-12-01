@@ -55,7 +55,9 @@ final class Operations
 			}
 			$result = $operation();
 			$persisted = $result;
-			unset($persisted['secret']); // Commercial keys are never persisted as operation results.
+			// Las claves comerciales y los archivos de desbloqueo de hora nunca se guardan como resultado: un
+			// desbloqueo no tiene copia descargable (contrato §9.3; si se pierde, se genera otro).
+			unset($persisted['secret'], $persisted[TimeUnlocks::FILE]);
 			$this->db->execute('UPDATE admin_operations SET result_json=? WHERE operation_id=?', [
 				json_encode($persisted, JSON_THROW_ON_ERROR),
 				$operationBytes,

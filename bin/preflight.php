@@ -42,6 +42,7 @@ consoleRun(function (): void {
 				'license_transfers',
 				'license_administrative_changes',
 				'license_documents',
+				'license_unlocks',
 			]
 			as $table
 		) {
@@ -57,6 +58,9 @@ consoleRun(function (): void {
 				}
 				if ($table === 'license_payments') {
 					$sql = str_replace('SET id=id', 'SET payment_id=payment_id', $sql);
+				}
+				if ($table === 'license_unlocks') {
+					$sql = str_replace('SET id=id', 'SET unlock_id=unlock_id', $sql);
 				}
 				try {
 					$app->db->execute($sql);

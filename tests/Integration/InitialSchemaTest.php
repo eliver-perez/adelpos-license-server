@@ -31,6 +31,7 @@ final class InitialSchemaTest extends TestCase
 		'009_indice_de_cobros.sql',
 		'010_funciones_de_la_licencia.sql',
 		'011_adel_pos_cloud.sql',
+		'012_desbloqueos_de_hora.sql',
 	];
 	private \PDO $server;
 	private string $dsn;
@@ -123,9 +124,9 @@ final class InitialSchemaTest extends TestCase
 			),
 		);
 		// 33 tablas del esquema inicial, más «plans», «license_payments», «license_scheduled_changes»,
-		// «license_alerts», «license_cloud_events» (etapa 6) y «schema_migrations», menos «license_limits»,
-		// «subscription_periods» y «maintenance_purchases».
-		self::assertCount(36, $schema['tables']);
+		// «license_alerts», «license_cloud_events» y «license_unlocks» (etapa 6) y «schema_migrations», menos
+		// «license_limits», «subscription_periods» y «maintenance_purchases».
+		self::assertCount(37, $schema['tables']);
 		self::assertSame(1, (int) $db->execute('SELECT COUNT(*) FROM security_state')->fetchColumn());
 		self::assertSame(
 			['admin', 0],

@@ -311,6 +311,236 @@ final class ProductionHttpTest extends TestCase
 		}
 	}
 
+	/**
+	 * Desbloqueo de hora desde el panel (contrato §9.3; etapa 6, Fase 4): el botón del detalle, la confirmación con la
+	 * computadora abreviada y la vigencia de 24 horas, el motivo obligatorio, la descarga del archivo firmado con su
+	 * nombre y sus cabeceras, la sección «Desbloqueos de hora» y una cuenta de consulta sin acceso.
+	 */
+	public function testTimeUnlockIsConfirmedDownloadedAndListedInThePanel(): void
+	{
+		$app = $this->stack->app;
+		$password = 'Synthetic-Http-Only-2026!';
+		$mfa = 'JBSWY3DPEHPK3PXP';
+		$keys = $this->fixture->signingKeys();
+		$keys->generate('http-unlock-key', 'license');
+		$keys->activate('http-unlock-key', 'Prueba aislada del desbloqueo de hora');
+		$actor = new \AdelPos\License\Application\Actor(
+			$app->auth->bootstrap('http-unlock@example.test', 'Responsable', $password),
+			'superadmin',
+		);
+		$app->db->execute('UPDATE admin_users SET mfa_secret_encrypted=? WHERE id=?', [
+			$app->crypto->encrypt($mfa, 'mfa:' . $actor->id),
+			\AdelPos\License\Domain\Uuid::bytes($actor->id),
+		]);
+		$customer = $app->catalog->saveCustomer($actor, \AdelPos\License\Domain\Uuid::create(), null, [
+			'name' => 'Cocina con hora adelantada',
+			'contact_name' => 'Contacto',
+			'email' => '',
+			'state' => 'active',
+			'time_zone' => 'America/Tijuana',
+		]);
+		$license = $app->licenses->issue($actor, \AdelPos\License\Domain\Uuid::create(), [
+			'customer_id' => $customer['id'],
+			'product_id' => 'adel_pos',
+			...\AdelPos\License\Tests\MySqlFixture::terms('subscription'),
+		]);
+		$installation = new \AdelPos\License\Tests\Installation($app);
+		$activation = $installation->activate($license['secret'])['activation_id'];
+		$licenseUrl = '/admin/licenses/' . $license['id'];
+		$token = $app->sessions->create('authenticated', $actor->id);
+		$headers = ['Content-Type: application/x-www-form-urlencoded', 'Cookie: __Host-license_admin=' . $token];
+
+		// El botón está en la barra de acciones del detalle y lleva a su confirmación.
+		$detail = $this->stack->request($licenseUrl, '', 'GET', $headers);
+		self::assertSame(200, $detail['status']);
+		self::assertStringContainsString('href="' . $licenseUrl . '/unlock"', $detail['body']);
+		self::assertStringContainsString('Generar desbloqueo de hora', $detail['body']);
+		// La confirmación dice a qué computadora va (abreviada, completa al pasar el cursor) y que vence en 24 horas.
+		$confirm = $this->stack->request($licenseUrl . '/unlock', '', 'GET', $headers);
+		self::assertSame(200, $confirm['status']);
+		$shortServer = substr($installation->serverId, 0, 8) . '…';
+		self::assertStringContainsString(
+			'title="' . $installation->serverId . '">' . $shortServer . '</dd>',
+			$confirm['body'],
+		);
+		self::assertStringContainsString('24 horas después de generarlo', $confirm['body']);
+		self::assertStringContainsString('name="activation_id" value="' . $activation . '"', $confirm['body']);
+		self::assertStringContainsString('Motivo del desbloqueo', $confirm['body']);
+		self::assertStringContainsString('name="understood"', $confirm['body']);
+		self::assertStringNotContainsString('JWS', $confirm['body']);
+		$form = [
+			'csrf' => $app->sessions->csrf($token),
+			'operation_id' => \AdelPos\License\Domain\Uuid::create(),
+			'form_origin' => $licenseUrl . '/unlock',
+			'activation_id' => $activation,
+			'reason' => '',
+			'understood' => '1',
+			'password' => $password,
+			'code' => '000000',
+		];
+		$post = fn(array $values): array => $this->stack->request(
+			$licenseUrl . '/unlock',
+			http_build_query($values),
+			'POST',
+			$headers,
+		);
+		// Sin motivo no se genera nada: la confirmación vuelve con el mensaje.
+		$rejected = $post($form);
+		self::assertSame(422, $rejected['status']);
+		self::assertStringContainsString('Escribe o elige el campo «Motivo»: es obligatorio.', $rejected['body']);
+		self::assertStringContainsString('data-testid="confirm-form"', $rejected['body']);
+		self::assertSame(0, (int) $app->db->execute('SELECT COUNT(*) FROM license_unlocks')->fetchColumn());
+
+		// Con el motivo y la nueva autenticación, se descarga el archivo firmado.
+		$download = $post(
+			['reason' => 'El equipo tuvo la fecha en 2027', 'code' => \OTPHP\TOTP::createFromSecret($mfa)->now()] +
+				$form,
+		);
+		self::assertSame(200, $download['status'], $download['body']);
+		$row = $app->db->one(
+			'SELECT BIN_TO_UUID(unlock_id) AS id_text,issued_at,expires_at,reason FROM license_unlocks WHERE license_id=?',
+			[\AdelPos\License\Domain\Uuid::bytes($license['id'])],
+		);
+		self::assertSame('El equipo tuvo la fecha en 2027', $row['reason']);
+		$tijuana = static fn(string $instant): \DateTimeImmutable => (new \DateTimeImmutable(
+			$instant,
+			new \DateTimeZone('UTC'),
+		))->setTimezone(new \DateTimeZone('America/Tijuana'));
+		$local = $tijuana($row['issued_at']);
+		$filename =
+			'adelpos-desbloqueo-' . substr($installation->serverId, 0, 8) . '-' . $local->format('Ymd-Hi') . '.unlock';
+		self::assertMatchesRegularExpression('/\Aadelpos-desbloqueo-[0-9a-f]{8}-\d{8}-\d{4}\.unlock\z/', $filename);
+		foreach (
+			[
+				'content-type: application/jose',
+				'content-disposition: attachment; filename="' . $filename . '"',
+				'cache-control: no-store',
+				'content-length: ' . strlen($download['body']),
+			]
+			as $header
+		) {
+			self::assertStringContainsString($header, $download['headers']);
+		}
+		self::assertStringNotContainsString('set-cookie:', $download['headers']);
+		// El mismo formulario otra vez (con un código nuevo) no firma otro ni entrega el anterior, que no se guarda.
+		$replay = $post(
+			[
+				'reason' => 'El equipo tuvo la fecha en 2027',
+				'code' => \OTPHP\TOTP::createFromSecret($mfa)->at(time() + 30),
+			] + $form,
+		);
+		self::assertSame(303, $replay['status'], $replay['body']);
+		self::assertStringContainsString(
+			'location: ' . $licenseUrl . '?section=unlocks&notice=unlock-replayed',
+			$replay['headers'],
+		);
+		self::assertSame(1, (int) $app->db->execute('SELECT COUNT(*) FROM license_unlocks')->fetchColumn());
+		self::assertStringContainsString(
+			'Ese formulario ya había generado su desbloqueo de hora',
+			$this->stack->request($licenseUrl . '?section=unlocks&notice=unlock-replayed', '', 'GET', $headers)['body'],
+		);
+		// El contenido es el JWS compacto del desbloqueo, para la computadora de la licencia.
+		[$protected, $content] = explode('.', $download['body']);
+		self::assertSame(
+			'{"alg":"EdDSA","kid":"http-unlock-key","typ":"adelpos-unlock+jws"}',
+			sodium_base642bin($protected, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING),
+		);
+		$signed = json_decode(sodium_base642bin($content, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING), true);
+		self::assertSame(
+			[$row['id_text'], $license['id'], $activation, $installation->serverId, $installation->publicKey],
+			[
+				$signed['unlock_id'],
+				$signed['license_id'],
+				$signed['activation_id'],
+				$signed['server_id'],
+				$signed['installation_public_key'],
+			],
+		);
+
+		// La sección «Desbloqueos de hora»: quién, cuándo, para qué computadora, el motivo, el identificador y la
+		// vigencia, en la zona del cliente.
+		$section = $this->stack->request($licenseUrl . '?section=unlocks', '', 'GET', $headers);
+		self::assertSame(200, $section['status']);
+		$text = (string) preg_replace('/\s+/u', ' ', strip_tags($section['body']));
+		self::assertStringContainsString('Desbloqueos de hora', $text);
+		self::assertStringContainsString($local->format('d/m/Y · H:i') . ' America/Tijuana Por Responsable', $text);
+		self::assertStringContainsString($shortServer . ' El equipo tuvo la fecha en 2027 Vigente Hasta el ', $text);
+		self::assertStringContainsString(
+			$tijuana($row['expires_at'])->format('d/m/Y · H:i') . ' America/Tijuana ' . $row['id_text'],
+			$text,
+		);
+		self::assertStringContainsString(
+			'Desbloqueo de hora generado',
+			$this->stack->request($licenseUrl . '?section=history', '', 'GET', $headers)['body'],
+		);
+
+		// Una licencia sin computadora activa no tiene confirmación.
+		$pending = $app->licenses->issue($actor, \AdelPos\License\Domain\Uuid::create(), [
+			'customer_id' => $customer['id'],
+			'product_id' => 'adel_pos',
+			...\AdelPos\License\Tests\MySqlFixture::terms('subscription'),
+		]);
+		$pendingUrl = '/admin/licenses/' . $pending['id'];
+		self::assertStringNotContainsString(
+			$pendingUrl . '/unlock',
+			$this->stack->request($pendingUrl, '', 'GET', $headers)['body'],
+		);
+		self::assertSame(409, $this->stack->request($pendingUrl . '/unlock', '', 'GET', $headers)['status']);
+
+		// Un operador (aprueba solicitudes sin internet) sí abre la confirmación.
+		$operator = $app->admins->create($actor, \AdelPos\License\Domain\Uuid::create(), [
+			'login' => 'operador-unlock@example.test',
+			'name' => 'Operación',
+			'role' => 'operator',
+			'new_password' => $password,
+		]);
+		$app->db->execute('UPDATE admin_users SET mfa_secret_encrypted=? WHERE id=?', [
+			$app->crypto->encrypt($mfa, 'mfa:' . $operator['id']),
+			\AdelPos\License\Domain\Uuid::bytes($operator['id']),
+		]);
+		$operatorHeaders = [
+			'Content-Type: application/x-www-form-urlencoded',
+			'Cookie: __Host-license_admin=' . $app->sessions->create('authenticated', $operator['id']),
+		];
+		self::assertSame(200, $this->stack->request($licenseUrl . '/unlock', '', 'GET', $operatorHeaders)['status']);
+
+		// Una cuenta de consulta no ve el botón ni puede confirmar ni generar.
+		$viewer = $app->admins->create($actor, \AdelPos\License\Domain\Uuid::create(), [
+			'login' => 'consulta-unlock@example.test',
+			'name' => 'Consulta',
+			'role' => 'viewer',
+			'new_password' => $password,
+		]);
+		$app->db->execute('UPDATE admin_users SET mfa_secret_encrypted=? WHERE id=?', [
+			$app->crypto->encrypt($mfa, 'mfa:' . $viewer['id']),
+			\AdelPos\License\Domain\Uuid::bytes($viewer['id']),
+		]);
+		$viewerToken = $app->sessions->create('authenticated', $viewer['id']);
+		$viewerHeaders = [
+			'Content-Type: application/x-www-form-urlencoded',
+			'Cookie: __Host-license_admin=' . $viewerToken,
+		];
+		self::assertStringNotContainsString(
+			$licenseUrl . '/unlock',
+			$this->stack->request($licenseUrl, '', 'GET', $viewerHeaders)['body'],
+		);
+		self::assertSame(403, $this->stack->request($licenseUrl . '/unlock', '', 'GET', $viewerHeaders)['status']);
+		$denied = $this->stack->request(
+			$licenseUrl . '/unlock',
+			http_build_query(
+				[
+					'csrf' => $app->sessions->csrf($viewerToken),
+					'operation_id' => \AdelPos\License\Domain\Uuid::create(),
+					'reason' => 'Intento sin permiso',
+				] + $form,
+			),
+			'POST',
+			$viewerHeaders,
+		);
+		self::assertSame(403, $denied['status']);
+		self::assertSame(1, (int) $app->db->execute('SELECT COUNT(*) FROM license_unlocks')->fetchColumn());
+	}
+
 	public function testProductionCookiesBrandAssetsAndAccessControls(): void
 	{
 		$login = $this->stack->request('/login', '', 'GET');

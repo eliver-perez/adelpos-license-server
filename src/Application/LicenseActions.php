@@ -18,6 +18,7 @@ final class LicenseActions
 		'terms' => 'Editar periodo inicial',
 		'download' => 'Descargar .lic vigente',
 		'documents' => 'Constancias',
+		'unlock' => 'Generar desbloqueo de hora',
 		'reveal' => 'Revelar código',
 		'reissue' => 'Reemplazar clave',
 		'revoke' => 'Revocar',
@@ -25,8 +26,8 @@ final class LicenseActions
 
 	/**
 	 * Claves de las acciones disponibles. La licencia necesita commercial_status, license_type,
-	 * period_starts_at y, para «download», current_revision (la revisión vigente de su computadora activa,
-	 * o null si no tiene una).
+	 * period_starts_at; para «download», current_revision (la revisión vigente de su computadora activa,
+	 * o null si no tiene una), y para «unlock», active (su activación vigente, o null).
 	 *
 	 * @return list<string>
 	 */
@@ -44,6 +45,9 @@ final class LicenseActions
 			'terms' => $write && !$activated,
 			'download' => ($license['current_revision'] ?? null) !== null && $actor->allows('offline.download'),
 			'documents' => $actor->canWrite(),
+			// Desbloqueo de hora (contrato §9.3): solo con una activación vigente, de cualquier tipo y estado
+			// temporal, y con los roles que aprueban solicitudes sin internet.
+			'unlock' => $issued && ($license['active'] ?? null) !== null && $actor->canWrite(),
 			'reveal' => $issued && $actor->allows('credentials.reveal'),
 			'reissue' => $write,
 			'revoke' => $issued && $actor->role === 'superadmin',

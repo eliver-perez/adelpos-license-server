@@ -67,6 +67,7 @@ final class RuntimeGrantsTest extends TestCase
 				'offline_decisions',
 				'license_administrative_changes',
 				'license_documents',
+				'license_unlocks',
 			]
 			as $table
 		) {

@@ -5,7 +5,7 @@ use AdelPos\License\Http\View as V;
 use AdelPos\License\Infrastructure\ReadRepository;
 
 // Detalle de una licencia (docs/PANEL.md, sección 3.3): cabecera siempre visible, una sola barra de
-// acciones con las que aplican a la licencia y al rol, y siete secciones con su propia dirección.
+// acciones con las que aplican a la licencia y al rol, y sus secciones, cada una con su propia dirección.
 $licenseId = $license['id_text'];
 $licenseUrl = '/admin/licenses/' . $licenseId;
 $zone = $license['time_zone'];
@@ -31,6 +31,9 @@ $notices = [
 	'reissue' => 'Clave reemplazada. El código anterior ya no sirve para activar ni transferir.',
 	'revoke' => 'Licencia revocada. Cada computadora recibe su cierre al consultar o con su siguiente solicitud.',
 	'release' => 'Computadora retirada. La plaza quedó libre para activar la licencia en otra computadora.',
+	'unlock-replayed' =>
+		'Ese formulario ya había generado su desbloqueo de hora, y el archivo no se guarda. Si no se descargó, ' .
+		'genera otro.',
 ];
 $noticeKey = is_string($_GET['notice'] ?? null) ? $_GET['notice'] : '';
 $notice = $notices[$noticeKey] ?? '';
@@ -154,6 +157,12 @@ $sectionUrl = $licenseUrl . '?section=';
 			<?php endif; ?>
 			<?php if (in_array('documents', $actions, true)): ?>
 				<a class="btn btn-outline-secondary" href="<?= $sectionUrl ?>documents">Constancias</a>
+			<?php endif; ?>
+			<?php if (in_array('unlock', $actions, true)): ?>
+				<a
+					class="btn btn-outline-secondary"
+					href="<?= V::escape($licenseUrl . '/unlock') ?>"
+				><?= LicenseActions::LABELS['unlock'] ?></a>
 			<?php endif; ?>
 			<?php if ($more !== []): ?>
 				<div class="dropdown">

@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace AdelPos\License\Infrastructure;
 
 use AdelPos\License\Config;
-use AdelPos\License\Domain\{Jws, Problem, Protocol};
+use AdelPos\License\Domain\{Jws, LicenseContent, Problem, Protocol};
 
 final class SigningKeys
 {
@@ -177,8 +177,12 @@ final class SigningKeys
 		});
 	}
 
-	/** Solo firma la llave activa del entorno configurado. */
-	public function sign(array $payload): array
+	/**
+	 * Solo firma la llave activa del entorno configurado, dentro de la transacción de quien llama. Firma una
+	 * licencia («adelpos-lic+jws», por omisión) o un desbloqueo de hora («adelpos-unlock+jws», contrato §9.3): la
+	 * misma llave, con las mismas protecciones. Jws rechaza cualquier otro tipo de archivo (Jws::TYPES).
+	 */
+	public function sign(array $payload, string $type = LicenseContent::JWS_TYPE): array
 	{
 		if (!$this->db->pdo->inTransaction()) {
 			throw new \LogicException('Signing requires the license transaction.');
@@ -193,7 +197,7 @@ final class SigningKeys
 			return [
 				'kid' => $key['kid'],
 				'environment' => $key['environment'],
-				'jws' => Jws::sign($payload, $key['kid'], $secret),
+				'jws' => Jws::sign($payload, $key['kid'], $secret, $type),
 			];
 		} finally {
 			sodium_memzero($secret);

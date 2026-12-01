@@ -61,8 +61,10 @@ final class LicenseContent
 		'feature_terms',
 	];
 
-	private const UUID = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/';
-	private const UUID_V4 = '/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/';
+	/** UUID en minúsculas, como los firma el servidor. También los usa el desbloqueo de hora (UnlockContent). */
+	public const UUID = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/';
+	/** UUID versión 4 en minúsculas: el formato de «server_id» (§2). */
+	public const UUID_V4 = '/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/';
 	private const INSTANT = '/\A(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.\d{6}Z\z/';
 	private const KEY = '/\A[a-z][a-z0-9_]{1,63}\z/';
 
@@ -202,7 +204,8 @@ final class LicenseContent
 			preg_match('/[\x00-\x1f\x7f]/', $value) !== 1;
 	}
 
-	private static function publicKey(mixed $value): bool
+	/** Llave pública Ed25519 de 32 bytes en base64url sin relleno, en su forma canónica (§2 y §3). */
+	public static function publicKey(mixed $value): bool
 	{
 		if (!self::matches('/\A[A-Za-z0-9_-]{43}\z/', $value)) {
 			return false;
@@ -215,7 +218,8 @@ final class LicenseContent
 		return strlen($bytes) === 32 && Protocol::encode($bytes) === $value;
 	}
 
-	private static function instant(mixed $value): bool
+	/** Instante en UTC con seis decimales y terminado en «Z», como firma siempre el servidor (§3). */
+	public static function instant(mixed $value): bool
 	{
 		if (!is_string($value) || preg_match(self::INSTANT, $value, $parts) !== 1) {
 			return false;

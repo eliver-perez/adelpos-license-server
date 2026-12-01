@@ -5,7 +5,8 @@ namespace AdelPos\License\Infrastructure;
 /**
  * Permisos exactos de la cuenta de la aplicación, tabla por tabla. bin/grants.php los imprime para aplicarlos, y
  * bin/verify-deployment.php comprueba que la cuenta no tenga ni más ni menos (etapa 5, Fase 7). Las tablas de
- * historia (auditoría, pagos, revisiones firmadas, decisiones, constancias…) no tienen UPDATE ni DELETE.
+ * historia (auditoría, pagos, revisiones firmadas, decisiones, constancias, desbloqueos de hora…) no tienen UPDATE
+ * ni DELETE.
  */
 final class RuntimeGrants
 {
@@ -48,6 +49,7 @@ final class RuntimeGrants
 		'admin_permission_grants' => 'SELECT,INSERT,DELETE',
 		'license_administrative_changes' => 'SELECT,INSERT',
 		'license_documents' => 'SELECT,INSERT',
+		'license_unlocks' => 'SELECT,INSERT',
 	];
 
 	/**

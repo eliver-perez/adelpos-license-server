@@ -3905,3 +3905,42 @@ Se quitaron **51 reglas**, todas detectadas:
 | Playwright completo (cambió el formulario del plan) | OK; datos sintéticos eliminados |
 | `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos |
 | Bases y usuarios `adelpos_license_test_*` | 0 y 0 (se revisa al cerrar cada fase) |
+
+---
+
+## Etapa 6 · Fase 4 — Desbloqueo de hora
+
+Fecha: 2026-12-01. Estado: **cerrada**.
+
+La preparó un agente en una copia aislada, a partir del commit de la Fase 2, y la integré sobre la Fase 3 (conflictos solo en `App.php`, `SCHEMA.md` e `InitialSchemaTest`, por las tablas y migraciones de las dos fases).
+
+### E6-4.1 Qué cambió
+
+| Pieza | Qué hace |
+| --- | --- |
+| `Domain\UnlockContent` | Los diez campos de §9.3 en su orden y su validación antes de firmar: `expires_at` = `issued_at` + 24 horas exactas |
+| `Jws` y `SigningKeys` | Firman también con `typ` `adelpos-unlock+jws`, con la misma llave activa del entorno; solo los dos `typ` del contrato |
+| `Application\TimeUnlocks` | «Generar desbloqueo de hora»: solo con activación vigente (cualquier tipo y estado temporal, incluso vencida; nunca revocada ni sin activar), roles de las aprobaciones sin internet, motivo obligatorio y nueva autenticación; `unlock_id` nuevo, `issued_at` la hora del servidor; registro y auditoría sin el archivo. No firma revisión ni cambia nada de la licencia |
+| Migración `012_desbloqueos_de_hora.sql` | `license_unlocks`, de solo inserción, con sus restricciones; la cuenta de la aplicación, solo `SELECT, INSERT`; `preflight` la revisa |
+| Panel | El botón en la barra de acciones, su confirmación (computadora abreviada y «vence en 24 horas»), la descarga `adelpos-desbloqueo-<8>-<AAAAMMDD-HHMM>.unlock` y la sección «Desbloqueos de hora» |
+
+### E6-4.2 Pruebas
+
+| Archivo | Qué comprueba |
+| --- | --- |
+| `tests/Unit/UnlockContentTest.php` | 4 pruebas: contenido exacto y orden, cada regla de validación, `typ` y el nombre del archivo con horario de verano y cambio de día |
+| `tests/Integration/TimeUnlockTest.php` | 9 pruebas: contenido exacto byte por byte, encabezado, firma y `unlock.schema.json`; 24 horas exactas, la licencia intacta, el registro, la auditoría y que el archivo no queda en la base; `unlock_id` distinto en cada generación y el mismo formulario que nunca firma dos veces; roles; licencias revocada, sin activar, liberada, retirada y transferida (rechazadas) y vencida (aceptada); motivo y nueva autenticación; restricciones de la tabla y que la cuenta no puede modificarla ni borrarla; contenido inválido nunca firmado; `preflight`; y **el verificador de referencia en Go**: acepta el `.unlock` del servidor (la hora confiable pasa a ser `issued_at`), lo rechaza vencido, y rechaza el `.unlock` presentado como licencia y la licencia presentada como desbloqueo (`invalid_header`) |
+| `tests/Integration/ProductionHttpTest.php` | 1 nueva, con Nginx y PHP-FPM: botón, confirmación, 422 sin motivo, descarga con su nombre y cabeceras, la sección, la auditoría, 409 sin computadora, el operador y la cuenta de consulta |
+| Playwright | `tests/unlock-panel.cjs` (nuevo) y `tests/screens-panel.cjs`: la confirmación, la descarga del archivo con su contenido, la sección y el historial, en escritorio y teléfono |
+
+### E6-4.3 Reglas comprobadas quitándolas una a la vez
+
+Se quitaron **55 reglas** (contenido y orden, vigencia, `typ`, acceso, estado de la licencia, firma y registro, que `Operations` no guarde el archivo, la barra de acciones, el panel, los permisos, `preflight` y las restricciones de la tabla): **54 detectadas**. La que no se detecta es una defensa duplicada de `RevisionPublisher` que no se puede disparar (DECISIONS, sección 20, Fase 4, n.º 9). Los bloqueos compartidos son de concurrencia y no los detecta ninguna prueba.
+
+### E6-4.4 Resultado
+
+| Comprobación | Resultado |
+| --- | --- |
+| PHPUnit, **PHP 8.3.36**, con las Fases 3 y 4 juntas | **613 pruebas, 38 083 aserciones**, todas OK |
+| Playwright completo (el panel cambió) | OK, con la confirmación, la descarga y la sección de los desbloqueos |
+| `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos |

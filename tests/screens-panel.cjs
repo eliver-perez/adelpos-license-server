@@ -111,7 +111,15 @@ module.exports = async function screensPanel({ page, screenshot }) {
 		.allInnerTexts();
 	assert.deepEqual(
 		actionNames.map((name) => name.trim()),
-		['Renovar', 'Cambiar de plan', 'Descargar .lic vigente', 'Constancias', 'Código', 'Revocar'],
+		[
+			'Renovar',
+			'Cambiar de plan',
+			'Descargar .lic vigente',
+			'Constancias',
+			'Generar desbloqueo de hora',
+			'Código',
+			'Revocar',
+		],
 	);
 	const sections = {
 		summary: [
@@ -122,6 +130,7 @@ module.exports = async function screensPanel({ page, screenshot }) {
 		computers: ['Computadoras y transferencias', /Computadora activa[\s\S]*Historial de computadoras[\s\S]*Activa/],
 		revisions: ['Revisiones firmadas', /Activa[\s\S]*Descargar \.lic/],
 		offline: ['Sin internet', /no tiene solicitudes sin internet/],
+		unlocks: ['Desbloqueos de hora', /vence 24 horas después[\s\S]*no tiene desbloqueos de hora/],
 		documents: ['Constancias', /Generar constancia de licenciamiento[\s\S]*Todavía no se han generado/],
 		history: ['Historial', /Cambios comerciales[\s\S]*Licencia emitida[\s\S]*Auditoría de la licencia/],
 	};
@@ -141,6 +150,20 @@ module.exports = async function screensPanel({ page, screenshot }) {
 	assert.match(await confirm.innerText(), /Qué va a pasar[\s\S]*no se puede volver a activar/);
 	assert.equal(await confirm.locator('[name="understood"]').getAttribute('required'), '');
 	await screenshot('revoke-confirm-desktop');
+	// El desbloqueo de hora (etapa 6, Fase 4) dice a qué computadora va, abreviada, y que vence en 24 horas.
+	await page.goto(licenseURL);
+	await submit(
+		page.locator('[data-testid="license-actions"]').getByRole('link', { name: 'Generar desbloqueo de hora' }),
+	);
+	assert.equal(page.url(), licenseURL + '/unlock');
+	const unlock = page.locator('[data-testid="confirm-form"]');
+	assert.match(await unlock.innerText(), /Qué va a pasar[\s\S]*Vence 24 horas después de generarlo/);
+	const target = unlock.locator('[data-testid="unlock-target"]');
+	assert.match(await target.innerText(), new RegExp('Para la computadora\\s*' + server.slice(0, 8) + '…'));
+	assert.equal(await target.locator('dd.mono').getAttribute('title'), server);
+	assert.equal(await unlock.locator('[name="reason"]').getAttribute('required'), '');
+	assert.equal(await unlock.locator('[name="understood"]').getAttribute('required'), '');
+	await screenshot('unlock-confirm-desktop');
 
 	// 4. Clientes: búsqueda y detalle con sus licencias y sus pagos.
 	await page.goto('/admin/customers?q=Cocina');
@@ -182,6 +205,7 @@ module.exports = async function screensPanel({ page, screenshot }) {
 		licenseURL + '/renew',
 		licenseURL + '/plan',
 		licenseURL + '/revoke',
+		licenseURL + '/unlock',
 		'/admin/licenses/new',
 		'/admin/customers',
 		customerURL + '/edit',
@@ -216,6 +240,7 @@ module.exports = async function screensPanel({ page, screenshot }) {
 		[licenseURL + '/renew', 'renew-mobile'],
 		[licenseURL + '/plan?plan_id=premium&billing_period=monthly', 'plan-change-mobile'],
 		[licenseURL + '/revoke', 'revoke-confirm-mobile'],
+		[licenseURL + '/unlock', 'unlock-confirm-mobile'],
 		['/admin/customers', 'customers-mobile'],
 		[customerURL, 'customer-detail-mobile'],
 		['/admin/plans', 'plans-mobile'],

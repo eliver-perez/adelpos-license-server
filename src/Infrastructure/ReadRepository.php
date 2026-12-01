@@ -240,6 +240,7 @@ final class ReadRepository
 		'computers' => 'Computadoras y transferencias',
 		'revisions' => 'Revisiones firmadas',
 		'offline' => 'Sin internet',
+		'unlocks' => 'Desbloqueos de hora',
 		'documents' => 'Constancias',
 		'history' => 'Historial',
 	];
@@ -361,6 +362,21 @@ final class ReadRepository
 					ORDER BY o.imported_at DESC
 					LIMIT 50",
 				[$bytes, strtolower($id)],
+			);
+		}
+		if ($all || $section === 'unlocks') {
+			// Desbloqueos de hora (contrato §9.3): quién y cuándo, para qué computadora, su motivo y su vigencia. El
+			// archivo firmado no se guarda (índice ix_unlock_license).
+			$license['unlocks'] = $this->db->all(
+				'SELECT BIN_TO_UUID(u.unlock_id) AS id_text,BIN_TO_UUID(a.server_id) AS server_id_text,u.issued_at,
+						u.expires_at,u.reason,u.kid,m.display_name AS actor_name
+					FROM license_unlocks u
+					JOIN activations a ON a.activation_id=u.activation_id
+					JOIN admin_users m ON m.id=u.admin_id
+					WHERE u.license_id=?
+					ORDER BY u.issued_at DESC,u.unlock_id
+					LIMIT 50',
+				[$bytes],
 			);
 		}
 		if ($all || $section === 'computers') {

@@ -411,6 +411,7 @@ final class View
 		'license.transfer_blocked' => 'Transferencia por autoservicio bloqueada',
 		'license.transfer_confirmed' => 'Transferencia confirmada por la computadora anterior',
 		'license.transfer_released' => 'Transferencia pendiente liberada a mano',
+		'license.unlock_generated' => 'Desbloqueo de hora generado',
 		'alert.reviewed' => 'Alerta revisada',
 		'activation.transfer' => 'Transferencia en línea',
 		'customer.created' => 'Cliente registrado',

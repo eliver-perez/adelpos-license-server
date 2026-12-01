@@ -18,13 +18,14 @@ final class LicenseActionsTest extends TestCase
 			'commercial_status' => $status,
 			'period_starts_at' => $activated ? '2027-01-10 16:00:00.000000' : null,
 			'current_revision' => $activated ? '0b8f5f8e-0000-4000-8000-000000000001' : null,
+			'active' => $activated ? ['id_text' => '0b8f5f8e-0000-4000-8000-000000000002'] : null,
 		];
 	}
 
 	public function testOperationsDependOnTheTypeAndTheActivation(): void
 	{
 		$owner = new Actor('a', 'superadmin');
-		$all = ['download', 'documents', 'reveal', 'reissue', 'revoke'];
+		$all = ['download', 'documents', 'unlock', 'reveal', 'reissue', 'revoke'];
 		self::assertSame(['renew', 'plan', ...$all], LicenseActions::for(self::license('subscription'), $owner));
 		self::assertSame(['convert', 'plan', ...$all], LicenseActions::for(self::license('trial'), $owner));
 		self::assertSame(['plan', 'maintenance', ...$all], LicenseActions::for(self::license('perpetual'), $owner));
@@ -37,10 +38,18 @@ final class LicenseActionsTest extends TestCase
 			['convert', 'plan', 'terms', 'documents', 'reveal', 'reissue', 'revoke'],
 			LicenseActions::for(self::license('trial', false), $owner),
 		);
-		// Revocada: solo descargar lo firmado y consultar sus constancias.
+		// Revocada: solo descargar lo firmado y consultar sus constancias. Ni un desbloqueo de hora, aunque le
+		// quedara una computadora activa (no puede pasar: revocar termina todas sus activaciones).
 		self::assertSame(
 			['download', 'documents'],
 			LicenseActions::for(self::license('subscription', true, 'revoked'), $owner),
+		);
+		// El desbloqueo de hora depende de la computadora activa, no de las fechas: sin computadora (liberada o
+		// retirada por el propietario), no aparece aunque la licencia siga activada.
+		$released = ['active' => null, 'current_revision' => null] + self::license('perpetual');
+		self::assertSame(
+			['plan', 'maintenance', 'documents', 'reveal', 'reissue', 'revoke'],
+			LicenseActions::for($released, $owner),
 		);
 	}
 
@@ -48,14 +57,15 @@ final class LicenseActionsTest extends TestCase
 	{
 		$subscription = self::license('subscription');
 		self::assertSame([], LicenseActions::for($subscription, new Actor('v', 'viewer')));
-		// Un operador sin permisos especiales: opera, pero no descarga, no revela ni revoca.
+		// Un operador sin permisos especiales: opera y genera desbloqueos de hora (aprueba solicitudes sin
+		// internet), pero no descarga, no revela ni revoca.
 		self::assertSame(
-			['renew', 'plan', 'documents', 'reissue'],
+			['renew', 'plan', 'documents', 'unlock', 'reissue'],
 			LicenseActions::for($subscription, new Actor('o', 'operator')),
 		);
 		$granted = new Actor('o', 'operator', '', ['offline.download', 'credentials.reveal']);
 		self::assertSame(
-			['renew', 'plan', 'download', 'documents', 'reveal', 'reissue'],
+			['renew', 'plan', 'download', 'documents', 'unlock', 'reveal', 'reissue'],
 			LicenseActions::for($subscription, $granted),
 		);
 		// Una cuenta de consulta con permisos guardados sigue sin acciones.

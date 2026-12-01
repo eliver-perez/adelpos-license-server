@@ -445,6 +445,9 @@ const future = (days) => new Date(Date.now() + days * 86400000).toISOString().sl
 		// resumen, marcarla como revisada, liberar el contador y la alerta de transferencias frecuentes.
 		await require('./transfers-panel.cjs')({ page, secret, freshCode, screenshot });
 
+		// Desbloqueo de hora (etapa 6, Fase 4): la confirmación, la descarga del archivo y su sección del detalle.
+		const unlockURL = await require('./unlock-panel.cjs')({ page, secret, freshCode, screenshot });
+
 		for (const route of [
 			'/admin/customers',
 			'/admin/products',
@@ -525,6 +528,9 @@ const future = (days) => new Date(Date.now() + days * 86400000).toISOString().sl
 		response = await viewer.request.get(signedDownload);
 		assert.equal(response.status(), 403);
 		response = await viewer.request.get(offlineDownload);
+		assert.equal(response.status(), 403);
+		// La cuenta de consulta no genera desbloqueos de hora.
+		response = await viewer.request.get(unlockURL);
 		assert.equal(response.status(), 403);
 		response = await viewer.request.post('/admin/offline/import', {
 			multipart: {

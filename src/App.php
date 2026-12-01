@@ -23,6 +23,7 @@ use AdelPos\License\Application\{
 	PlanService,
 	RevisionPublisher,
 	ScheduledChanges,
+	TimeUnlocks,
 	Transfers,
 	TrustedDevices,
 };
@@ -68,6 +69,7 @@ final class App
 	public readonly Transfers $transfers;
 	public readonly Alerts $alerts;
 	public readonly CloudService $cloud;
+	public readonly TimeUnlocks $unlocks;
 
 	public function __construct(public readonly Config $config, public readonly Database $db, ?Clock $clock = null)
 	{
@@ -185,6 +187,7 @@ final class App
 			$this->clock,
 			$this->trustedDevices,
 		);
+		$this->unlocks = new TimeUnlocks($db, $this->clock, $this->audit, $this->signingKeys, $operations, $this->auth);
 		$this->read = new ReadRepository($db, $this->clock);
 		$this->panel = new PanelQueries($db, $this->clock);
 		$this->access = new Access($db);

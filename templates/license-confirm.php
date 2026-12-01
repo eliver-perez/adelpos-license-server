@@ -9,6 +9,8 @@ $licenseUrl = '/admin/licenses/' . $licenseId;
 $zone = $license['time_zone'];
 $state = LicenseState::of($license, $now);
 $crumbs = [['Licencias', '/admin/licenses'], [$license['customer_name'], $licenseUrl], [$title, null]];
+// La computadora activa, abreviada como en las listas (completa al pasar el cursor).
+$activeServer = $license['active']['server_id_text'] ?? '';
 $pendingTransfer = null;
 foreach ($license['transfers'] ?? [] as $transfer) {
 	if ($transfer['state'] === 'pending') {
@@ -73,6 +75,22 @@ $pages = [
 		'button' => 'Liberar el contador',
 		'danger' => true,
 	],
+	'unlock' => [
+		'consequences' => [
+			'Se genera un archivo de desbloqueo de hora (.unlock) para la computadora activa, firmado por este ' .
+			'servidor, y se descarga al confirmar.',
+			'Sirve para que AD-EL POS vuelva a confiar en la hora del equipo cuando quedó adelantada. En el equipo, ' .
+			'primero se corrige la hora y después se importa el archivo.',
+			'Vence 24 horas después de generarlo: pasado ese tiempo ya no sirve y hay que generar otro.',
+			'No cambia la licencia, sus fechas ni sus derechos.',
+			'No se guarda una copia del archivo: si se pierde, genera otro. Queda en la auditoría y en la sección ' .
+			'«Desbloqueos de hora», con tu nombre y el motivo.',
+		],
+		'confirm' => 'Entiendo que el archivo solo sirve para esta computadora y vence en 24 horas.',
+		'reason' => 'Motivo del desbloqueo',
+		'button' => 'Generar y descargar el archivo',
+		'danger' => false,
+	],
 ];
 $page = $pages[$operation];
 $formUrl = $licenseUrl . '/' . $operation;
@@ -109,6 +127,19 @@ $reasonValue = V::old('reason', '', $formUrl);
 			<?php if ($operation === 'release'): ?>
 				<input type="hidden" name="activation_id" value="<?= V::escape($license['active']['id_text']) ?>">
 				<p class="mono small mb-0">Computadora: <?= V::escape($license['active']['server_id_text']) ?></p>
+			<?php endif; ?>
+			<?php if ($operation === 'unlock'): ?>
+				<input type="hidden" name="activation_id" value="<?= V::escape($license['active']['id_text']) ?>">
+				<dl class="detail-grid my-0" data-testid="unlock-target">
+					<div>
+						<dt>Para la computadora</dt>
+						<dd class="mono" title="<?= V::escape($activeServer) ?>"><?= V::escape(V::shortId($activeServer)) ?></dd>
+					</div>
+					<div>
+						<dt>Vence</dt>
+						<dd>24 horas después de generarlo</dd>
+					</div>
+				</dl>
 			<?php endif; ?>
 			<?php if ($operation === 'transfer-release'): ?>
 				<input type="hidden" name="transfer_id" value="<?= V::escape($pendingTransfer['id_text']) ?>">
