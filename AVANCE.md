@@ -3691,3 +3691,70 @@ Decisiones que tomé con el criterio más conservador coherente con el contrato.
 | Revisar con `nginx -T` que ningún nombre de AIDEX choque con los `adelpos_` (consulta 8) | El propietario |
 | Integración en AD-EL POS con `docs/INTEGRACION_ADEL_POS.md` y sus 14 pruebas contra `licensing.sicrat.com` | Etapa de integración |
 | Llaves de producción y dominio definitivo; avisos por correo y a los clientes; pasarela de pagos, facturación e impuestos | Sin etapa asignada |
+
+---
+
+# Avance — Etapa 6: contrato V1.1, ADEL POS Cloud y desbloqueo de hora
+
+Especificación: [docs/ETAPA_6_CONTRATO_V1_1_CLOUD_Y_DESBLOQUEO.md](docs/ETAPA_6_CONTRATO_V1_1_CLOUD_Y_DESBLOQUEO.md). Fuente de verdad: el contrato **V1.1**, adoptado en la Fase 0 y sin cambios después. Las decisiones del propietario para la etapa están en `DECISIONS.md`, sección 19, y las técnicas en la sección 20.
+
+El propietario pidió trabajar las fases 0 a 8 sin detenerse. Lo que el contrato o la especificación no resuelven se decide con el criterio más conservador y coherente con el contrato, se aplica y queda como **consulta al propietario** en el cierre, con su alternativa.
+
+**Versiones de PHP (decisión 7):** en cada fase la suite completa corre solo en PHP 8.3; PHP 8.5 una sola vez, en el cierre. Playwright en las fases que cambian el panel y en el cierre.
+
+**Entorno de pruebas.** El de la etapa 5: MySQL 8.0.46 oficial (`/usr/local/mysql`), socket `/tmp/mysql.sock`, usuario `root` de pruebas, PHP 8.3.36 con su PHP-FPM, Nginx, OpenSSL 3 y `pdftotext` de Homebrew, Go 1.25.5 y Node 26. Al empezar, la MariaDB de XAMPP ocupaba el puerto 3306 y el servicio de MySQL estaba detenido; sin `sudo` no se puede arrancar el servicio del sistema, así que las pruebas corren con **el mismo binario `mysqld` 8.0.46** como proceso del usuario, con sus datos en una carpeta temporal fuera del repositorio, el mismo socket y la misma cuenta de pruebas (`--no-defaults`, puerto 3307, sin X Protocol). Es una base solo de pruebas que se borra al terminar.
+
+## Etapa 6 · Fase 0 — Adopción del contrato V1.1
+
+Fecha: 2026-11-30. Estado: **cerrada**.
+
+### E6-0.1 Estado de partida
+
+| Comprobación | Resultado |
+| --- | --- |
+| Commit | `b70f0f3` «Contrato de Licencias», del propietario, un commit después de la etiqueta `v1.0.0` (`309dcff`): solo agrega los borradores `docs/CONTRATO_LICENCIAS_ADEL_POS_v2.md` y `_v3.md`. Árbol limpio, salvo dos archivos nuevos sin versionar en `docs/`: la especificación de esta etapa y el contrato `_v4` |
+| PHPUnit, PHP 8.3.36 | **506 pruebas, 29 578 aserciones**, todas OK (3 min 39 s), en una copia limpia de `b70f0f3` (`git worktree` con su propia copia de `vendor/`). Una prueba omitida: `CodeStyleTest::testFormatterAgreesWithTheCommittedCode`, porque la copia limpia no tiene `node_modules`; en el árbol de trabajo sí corre (las 29 581 aserciones de la etapa 5 son estas más sus 3) |
+| Bases y usuarios `adelpos_license_test_*` | 0 y 0 |
+
+### E6-0.2 Contrato V1.1
+
+| Archivo | SHA-256 |
+| --- | --- |
+| `docs/CONTRATO_LICENCIAS_ADEL_POS_v4.md` (recibido) | `bb0e1cfed215ec58d7b63fa1535ff3c66ee62c1266caba00e67aa6370edf0341` |
+| `docs/CONTRATO_LICENCIAS_ADEL_POS.md` (adoptado, con el nombre de siempre) | `bb0e1cfed215ec58d7b63fa1535ff3c66ee62c1266caba00e67aa6370edf0341`: idéntico byte por byte (`cmp`) |
+| `docs/CONTRATO_LICENCIAS_ADEL_POS.md` en la versión 1.0.0 (V1.0 definitiva) | `e3435f16e27e11c85ac263ef2accfa72aad07cf30dbcdee0a0b8b22326314058` |
+
+- La especificación cita el archivo como `../CONTRATO_LICENCIAS_ADEL_POS_v4.md`; el único con ese nombre está en `docs/` (DECISIONS, sección 20, Fase 0, n.º 1). Queda sin versionar y sin tocar, como los borradores de la etapa 5; se versiona la especificación de la etapa.
+- `StageClosureTest::testTheContractWasNotModified` comprueba el SHA-256 nuevo, y `DECISIONS.md`, sección 2, registra los tres.
+- `DECISIONS.md`: sección 2 (la V1.1 es el contrato vigente y sus cambios están en su Anexo B), sección 19 (las 8 decisiones del propietario) y sección 20 (decisiones técnicas de la etapa).
+
+### E6-0.3 Formato del código comercial (§8.3)
+
+| Regla del contrato | Código | Prueba |
+| --- | --- | --- |
+| Alfabeto `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, 31 símbolos, sin `0`, `1`, `I`, `L` ni `O` | `ActivationCode::ALPHABET`, idéntico | `testTheAlphabetIsTheContractsThirtyOneSymbols` (nueva) |
+| 15 símbolos elegidos al azar de forma independiente | `random_int` por símbolo | `testEverySymbolCanAppearInEveryPositionIndependently` (nueva): en 6 000 códigos, cada símbolo aparece en cada una de las 15 posiciones |
+| Grupos 3-4-4-4 con guiones | `format()` | `testRepresentativeRandomCodesUseExactAlphabetAndDoNotCollide` |
+| Sin dígito de control | No hay | `testThereIsNoCheckDigit` (nueva): cambiar cualquier símbolo de cualquier posición deja un código bien formado |
+| Con o sin guiones (exactamente en esa agrupación o los 15 seguidos), mayúsculas o minúsculas, espacios en los extremos | `normalize()` | `testAcceptedInputIsExactlyWhatTheContractLists` (nueva): 8 formas aceptadas y 21 rechazadas (otras agrupaciones, guiones de más o en los extremos, símbolos de más o de menos, espacios en medio, tabulador, salto de línea, retorno, tabulador vertical, nulo, espacio duro, solo espacios) |
+| Cualquier otro texto recibe la misma respuesta que un código desconocido (`404 LICENSE_NOT_FOUND`) | `ActivationService::licenseForCode` | `ActivationsTest::testTheApiAcceptsTheCodeFormatOfTheContractAndNothingElse` (nueva): por la API, con espacios y en minúsculas activa; cuatro códigos mal formados reciben exactamente el mismo error que uno desconocido |
+
+**Única diferencia encontrada y corregida:** el normalizador quitaba con `trim()` también tabuladores, saltos de línea, retornos, el tabulador vertical y el carácter nulo de los extremos; ahora solo el espacio. **No cambia nada observable**: por la API esos caracteres se rechazan antes, en la validación general de cada campo (`400 INVALID_REQUEST`), y el código de un `.licreq` nunca se busca. Por eso no se detuvo la etapa; queda como consulta al propietario (DECISIONS, sección 20, Fase 0, n.º 2).
+
+### E6-0.4 Reglas comprobadas quitándolas una a la vez
+
+| Regla | Resultado |
+| --- | --- |
+| El contrato vigente es la V1.1 sin un byte de diferencia (un espacio de más en el título) | Detectada: `StageClosureTest` |
+| Solo el espacio se quita de los extremos (`trim()` sin lista) | Detectada: `ActivationCodeTest` |
+| Se aceptan minúsculas (sin `strtoupper`) | Detectada: `ActivationCodeTest` |
+| Exactamente 15 símbolos seguidos (16 en el patrón) | Detectada: `ActivationCodeTest` |
+
+### E6-0.5 Resultado
+
+| Comprobación | Resultado |
+| --- | --- |
+| PHPUnit, **PHP 8.3.36** | **511 pruebas, 36 116 aserciones**, todas OK (3 min 38 s). Las 5 pruebas nuevas son las del formato del código comercial |
+| Playwright | No aplica: el panel no cambió |
+| `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos (293 archivos) |
+| Bases y usuarios `adelpos_license_test_*` | 0 y 0 |

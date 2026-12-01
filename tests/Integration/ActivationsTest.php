@@ -159,6 +159,37 @@ final class ActivationsTest extends TestCase
 		self::assertSame(1, (int) $this->app->db->execute('SELECT COUNT(*) FROM activations')->fetchColumn());
 	}
 
+	public function testTheApiAcceptsTheCodeFormatOfTheContractAndNothingElse(): void
+	{
+		// Contrato §8.3: con espacios al inicio o al final y en minúsculas se activa.
+		$input = $this->request();
+		$input['license_key'] = '  ' . strtolower($this->issued['secret']) . '  ';
+		$this->payload($this->app->activations->execute('activate', $input));
+		// Un código mal formado recibe la misma respuesta que uno bien formado que no existe.
+		$answers = [];
+		foreach (
+			[
+				'desconocido' => 'K7M-9R3X-6TVP-8CHD',
+				'otra agrupación' => 'K7M9-R3X6-TVP8-CHD',
+				'espacio en medio' => 'K7M-9R3X 6TVP-8CHD',
+				'espacio duro al final' => "K7M-9R3X-6TVP-8CHD\u{00A0}",
+				'símbolo fuera del alfabeto' => 'K7M-9R3X-6TVP-8CHO',
+			]
+			as $case => $code
+		) {
+			$input = $this->request('activate', $this->device());
+			$input['license_key'] = $code;
+			$response = $this->app->activations->execute('activate', $input);
+			$error = json_decode($response->body, true)['error'];
+			self::assertSame($input['request_id'], $error['request_id'], $case);
+			unset($error['request_id']);
+			$answers[$case] = [$response->status, $error];
+		}
+		self::assertSame(404, $answers['desconocido'][0]);
+		self::assertSame('LICENSE_NOT_FOUND', $answers['desconocido'][1]['code']);
+		self::assertSame(array_fill_keys(array_keys($answers), $answers['desconocido']), $answers);
+	}
+
 	public function testOldAndMalformedCodesCannotActivateAndCredentialAttemptsAreLimited(): void
 	{
 		foreach (['ADELPOS-' . str_repeat('A', 43), 'K7I-9R3X-6TVP-8CHD'] as $code) {

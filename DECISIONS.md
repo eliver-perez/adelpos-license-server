@@ -28,10 +28,13 @@ Este servidor deriva del servidor de licencias de **AIDEX**. Es la única menci�
 
 | Documento | Versión | SHA-256 |
 | --- | --- | --- |
-| `docs/CONTRATO_LICENCIAS_ADEL_POS.md` | **V1.0 definitiva**, adoptada el 2026-11-17 al empezar la etapa 5 (Fase 0): el contenido de `CONTRATO_LICENCIAS_ADEL_POS_v3.md`, sin cambios, con el nombre de siempre en el repositorio | `e3435f16e27e11c85ac263ef2accfa72aad07cf30dbcdee0a0b8b22326314058` |
+| `docs/CONTRATO_LICENCIAS_ADEL_POS.md` | **V1.1**, vigente: adoptada el 2026-11-30 al empezar la etapa 6 (Fase 0). Es el contenido de `CONTRATO_LICENCIAS_ADEL_POS_v4.md`, sin cambios, con el nombre de siempre en el repositorio. **Sus cambios respecto de la 1.0 están en su Anexo B** (B1 a B10) | `bb0e1cfed215ec58d7b63fa1535ff3c66ee62c1266caba00e67aa6370edf0341` |
+| `docs/CONTRATO_LICENCIAS_ADEL_POS.md` en las etapas 5 y la versión 1.0.0 | **V1.0 definitiva**, adoptada el 2026-11-17 al empezar la etapa 5 (Fase 0): el contenido de `CONTRATO_LICENCIAS_ADEL_POS_v3.md`. La V1.1 la sustituye y es compatible hacia atrás | `e3435f16e27e11c85ac263ef2accfa72aad07cf30dbcdee0a0b8b22326314058` |
 | `docs/CONTRATO_LICENCIAS_ADEL_POS.md` hasta la etapa 4 | Borrador inicial del 16 de noviembre de 2026, que la V1.0 definitiva sustituye | `a4c3bfd0ec428b7dc14434e294d6fbb10940c8992718b7d4db2a0703f1f554bb` |
 
-La V1.0 definitiva incorpora las 37 aclaraciones registradas durante las etapas 2 a 4 (secciones 9 y 15) y no cambia el formato firmado: las licencias siguen llevando `schema_version: "1.0"`. **No se edita.** Desde la etapa 5 una ambigüedad se registra como consulta al propietario, y cualquier cambio espera a la versión 1.1.
+**La V1.1 es el contrato vigente desde la etapa 6.** Las licencias nuevas se firman con `schema_version: "1.1"` y el campo `feature_terms`; una instalación que solo conoce la 1.0 las acepta igual (contrato §4, «Compatibilidad entre 1.0 y 1.1»). Los cambios (la función `cloud` y sus condiciones, las reglas de cobro de ADEL POS Cloud, el estado «hora no confiable», el desbloqueo `.unlock`, los cupos por terminal, el formato del código comercial, el `server_time` del desafío, el `409 REQUEST_CONFLICT` antes de verificar la prueba y los archivos de prueba nuevos) están en el **Anexo B** del contrato. **No se edita**: una ambigüedad se registra como consulta al propietario.
+
+**Historia de la V1.0.** La V1.0 definitiva incorpora las 37 aclaraciones registradas durante las etapas 2 a 4 (secciones 9 y 15) y no cambia el formato firmado: las licencias siguen llevando `schema_version: "1.0"`. **No se edita.** Desde la etapa 5 una ambigüedad se registra como consulta al propietario, y cualquier cambio espera a la versión 1.1.
 
 Las **decisiones comerciales del propietario** están en la **sección 14 del contrato**. Hasta la etapa 4, el borrador inicial las numeraba así:
 
@@ -733,3 +736,28 @@ El diseño completo está en [docs/PANEL.md](docs/PANEL.md). Estas son las decis
 | 7 | **Opciones para pruebas** (`--ca-file`, `--systemctl`, `--code-dir`, `--app-user`, `--admin-user`, `--backup-dir`, `--http-url`), documentadas en `--help`. Las pruebas corren el comando contra la pila real (TLS, Nginx, PHP-FPM y MySQL), un systemd de prueba y un sitio mal configurado servido con `php -S`. | Que cada regla se pruebe con su caso, sin necesitar root ni systemd. |
 | 8 | **PHP 8.3, las extensiones y MySQL 8** se revisan con las mismas reglas que `preflight`. No se comprobaron quitándolas: necesitarían otro PHP u otro servidor de base de datos. | Son reglas heredadas de la etapa 1; se registra para no darlas por probadas. |
 | 9 | **`docs/INTEGRACION_ADEL_POS.md`** recomienda copiar `contracts/v1/` al proyecto de AD-EL POS desde la etiqueta `v1.0.0`, sin cambios, y distingue tres juegos de llaves: las de los archivos de prueba (solo pruebas automáticas), las del entorno `test` (versiones de desarrollo) y las de producción (otro servidor). | Es orientación: cada regla remite a su sección del contrato. |
+
+## 19. Decisiones del propietario para la etapa 6
+
+Todas son del 2026-11-30 y están al inicio de la especificación de la etapa (`docs/ETAPA_6_CONTRATO_V1_1_CLOUD_Y_DESBLOQUEO.md`).
+
+| # | Decisión |
+| --- | --- |
+| 1 | **Contrato V1.1** (`CONTRATO_LICENCIAS_ADEL_POS_v4.md`): compatible con los clientes 1.0. Las licencias nuevas se firman con `schema_version: "1.1"`. Se adopta en la Fase 0 con el nombre `docs/CONTRATO_LICENCIAS_ADEL_POS.md` (sección 2) y no se modifica después. |
+| 2 | **ADEL POS Cloud:** código `cloud`, nombre visible «ADEL POS Cloud»; se firma en `features` (`"cloud": true`) y sus condiciones en `feature_terms` (contrato §4.1); reglas de venta y cobro del contrato §11.5. **Catálogo inicial:** ningún plan la incluye y el precio del agregado queda vacío; el propietario los configura en el panel. |
+| 3 | **Desbloqueo de hora:** archivo `.unlock` firmado (contrato §9.3). El trato con el cliente y la entrega del archivo los hace el equipo de AD-EL POS. |
+| 4 | **G-1:** se corrige el servidor. Un `request_id` reutilizado con otro contenido responde `409 REQUEST_CONFLICT` antes de verificar la prueba (contrato §8.7). |
+| 5 | **Cupos por terminal**, también en cajas que comparten turno (contrato §7). No cambia nada del servidor: solo se documenta para la integración. |
+| 6 | **Correcciones del primer despliegue** (Fase 1): se incluyen en esta misma versión, para que el VPS se actualice una sola vez. |
+| 7 | **Versiones de PHP:** en cada fase la suite completa solo en PHP 8.3; PHP 8.5 una sola vez, en el cierre. Playwright en las fases que cambian el panel y en el cierre. |
+| 8 | **Claude Code no accede al VPS.** El propietario actualiza con las instrucciones de la Fase 7. |
+
+## 20. Decisiones técnicas de la etapa 6
+
+### Fase 0 — Adopción del contrato V1.1
+
+| # | Decisión | Motivo |
+| --- | --- | --- |
+| 1 | El contrato V1.1 se copió byte por byte de `docs/CONTRATO_LICENCIAS_ADEL_POS_v4.md`, el único archivo con ese nombre en el equipo. La especificación lo cita como `../CONTRATO_LICENCIAS_ADEL_POS_v4.md` (relativo a la especificación, en `docs/`, no existe; en la carpeta superior del repositorio solo está el borrador del 16 de noviembre). El borrador `_v4` queda sin versionar y sin tocar, como los `_v2` y `_v3` de la etapa 5. | Es el archivo que el propietario dejó junto con la especificación; la prueba del SHA-256 lo fija. |
+| 2 | **Formato del código comercial (§8.3):** el alfabeto, la longitud, la agrupación 3-4-4-4, la ausencia de dígito de control, los guiones opcionales y las mayúsculas o minúsculas ya cumplían el contrato. **Única diferencia:** el normalizador usaba `trim()`, que además del espacio quita tabuladores, saltos de línea, retornos, tabulador vertical y el carácter nulo en los extremos; ahora solo quita espacios (U+0020). **No cambia nada observable:** por la API esos caracteres nunca llegan al normalizador, porque la validación general de cada campo rechaza los caracteres de control antes (`400 INVALID_REQUEST`), y el `license_key` de un `.licreq` nunca se busca. No se detuvo la etapa por eso; queda como consulta al propietario. | El contrato acepta «espacios al inicio o al final»; cualquier otro texto está mal formado. Que la función pura acepte solo lo que el contrato escribe evita que un uso futuro (o una copia en AD-EL POS) acepte de más. |
+
