@@ -4163,3 +4163,78 @@ Decisiones que tomé con el criterio más conservador coherente con el contrato.
 | Integración en AD-EL POS con `docs/INTEGRACION_ADEL_POS.md` | Etapa de integración |
 | Verificar las licencias en ADEL POS Cloud con `docs/INTEGRACION_CLOUD.md` | Proyecto ADEL POS Cloud |
 | Desbloqueo de hora en línea, reembolsos y consulta directa de ADEL POS Cloud al servidor (contrato §15); llaves de producción y dominio definitivo; avisos por correo, pasarela de pagos, facturación e impuestos | Sin etapa asignada |
+
+---
+
+# Avance — Etapa 7: versión 1.1.1, lista para ADEL POS Cloud
+
+Especificación: [docs/ETAPA_7_V1_1_1_LISTA_PARA_LA_NUBE_v2.md](docs/ETAPA_7_V1_1_1_LISTA_PARA_LA_NUBE_v2.md), que sustituye a la primera versión. Fuente de verdad: el contrato **V1.1 con su revisión editorial** (Anexo C), adoptado en la Fase 0 y sin cambios después. Las decisiones del propietario para la etapa están en `DECISIONS.md`, sección 21, y las técnicas en la sección 22.
+
+El propietario pidió trabajar las fases 0 a 3 sin detenerse, salvo en los casos que lista la especificación (en particular, si la revisión del contrato encuentra una contradicción o una referencia rota). Lo que el contrato o la especificación no resuelven se decide con el criterio más conservador y coherente con el contrato y queda como **consulta al propietario** en el cierre, con su alternativa. Ni el formato firmado ni la API cambian: las licencias siguen firmando `schema_version: "1.1"`.
+
+**Versiones de PHP (decisión 6):** en cada fase la suite completa corre solo en PHP 8.3.36; PHP 8.5 una sola vez, en el cierre. Playwright en las fases que cambian el panel y en el cierre.
+
+**Entorno de pruebas.** El de la etapa 6: MySQL 8.0.46 oficial, PHP 8.3.36 con su PHP-FPM, Nginx, OpenSSL 3, `pdftotext`, Go 1.25.5 y Node. Ni el servicio de MySQL ni la MariaDB de XAMPP estaban arrancados, así que las pruebas usan el mismo binario `mysqld` 8.0.46 como proceso del usuario (puerto 3307, sin X Protocol), con el socket y la cuenta de pruebas de siempre y sus datos en una carpeta temporal fuera del repositorio. Se detiene al terminar la etapa.
+
+## Etapa 7 · Fase 0 — Revisión y adopción del contrato
+
+Fecha: 2026-12-02. Estado: **cerrada**.
+
+### E7-0.1 Estado de partida
+
+| Comprobación | Resultado |
+| --- | --- |
+| Commit | `e04420f` «Quitar borradores del contrato; el vigente es docs/CONTRATO_LICENCIAS_ADEL_POS.md», del propietario: la etiqueta `v1.1.0` (`05c3df2`) más un commit que solo borra `docs/CONTRATO_LICENCIAS_ADEL_POS_v2.md` y `_v3.md`. Árbol limpio, salvo los archivos nuevos sin versionar en `docs/`: las dos versiones de la especificación y los contratos `_v5` y `_v6` |
+| PHPUnit, PHP 8.3.36 | **628 pruebas, 38 486 aserciones**, todas OK (5 min 8 s), las mismas del cierre de la etapa 6 |
+| Bases y usuarios `adelpos_license_test_*` | 0 y 0 |
+
+### E7-0.2 Revisión del contrato
+
+**Primera revisión, del `_v5`: detenida sin adoptar.** Las referencias estaban bien, pero quedaban tres frases de la 1.0 que la 1.1 no había actualizado y una ambigüedad que abría el C5:
+
+| # | Dónde | Hallazgo | Resolución en el `_v6` |
+| --- | --- | --- | --- |
+| 1 | Introducción | «Documento compartido entre dos proyectos:» y enumera tres | C6: «tres proyectos» |
+| 2 | §14, decisión 9 | «Un cambio del catálogo nunca reduce las licencias existentes», frente a la §11.5: quitar `cloud` de un plan «es la única regla del catálogo que reduce algo» | C10: «nunca reduce los cupos…; ADEL POS Cloud sigue la decisión 17» |
+| 3 | §14, decisión 7 | Actualizaciones de una perpetua «contados desde la activación», frente a la §5.4: en una prueba convertida, desde la fecha de pago | C9 |
+| 4 | §5.3 | «Último pago registrado de la licencia»: con el vocabulario del C5 («pagos de la licencia» frente a «pagos del agregado») no quedaba claro si los pagos del agregado limitan la fecha de una renovación; el servidor sí los cuenta (§11.2) | C7: el servidor queda como está |
+
+El propietario agregó **C8**: el `400 INVALID_REQUEST` de un `license_key` vacío, de más de 256 caracteres o con caracteres de control (la consulta 4 de la etapa 6) queda escrito en la §8.3.
+
+**Segunda revisión, del `_v6`: limpia.**
+
+| Comprobación | Resultado |
+| --- | --- |
+| Referencias `§…` | **145 citas a 34 números**: las 144 reales apuntan a 33 secciones que existen y al contenido correcto. La única «§10.2» es la que el Anexo C cita como texto corregido (C3) |
+| Otras referencias | «sección 13» y «sección 14», los anexos A, B y C, «los puntos 1 y 2 de la §10» (§9.3), «las reglas 1 a 4 de esta sección» (§10.1), «ver «Cambios del catálogo»» (§11.5) y «la decisión 17» (§14, decisión 9): existen |
+| Reglas entre sí | Sin contradicciones. Revisado en particular: §4 «ignora los campos adicionales» frente a la §4.1 «exactamente estos campos» (la regla específica de las condiciones; la licencia se sigue aceptando); la tabla de la §11.5 («Sí, si su plan no la incluye») y el C4 (se suman); el C8 frente a la §8.4 y la §8.7 (excepción explícita, de forma de la petición) |
+| Reglas frente al servidor | Coinciden, salvo las que cambia la Fase 1: C4 y C5 (las consultas 11 y 10 de la etapa 6) y, en el esquema y el verificador, C1 y C2 (`source` solo `plan` o `addon` en el esquema; el verificador acepta una `source` vacía). C7 y C8 describen lo que ya hace el servidor (`Payments::paidAt` cuenta los pagos de cualquier concepto; `Protocol::input`) |
+| Consulta registrada | «Caracteres» en los límites de la petición: el servidor mide bytes UTF-8 (DECISIONS, sección 22, Fase 0, n.º 4). Solo cambia algo con texto que no es ASCII; no es motivo para detenerse porque la decisión 1 fija el servidor «como está» |
+
+### E7-0.3 Contrato adoptado
+
+| Archivo | SHA-256 |
+| --- | --- |
+| `docs/CONTRATO_LICENCIAS_ADEL_POS_v6.md` (recibido) | `4c9ca4f6fea4e35c2c09549d6772a9c3e807aa8a778e47a921faeedad4459ef0` |
+| `docs/CONTRATO_LICENCIAS_ADEL_POS.md` (adoptado, con el nombre de siempre) | `4c9ca4f6fea4e35c2c09549d6772a9c3e807aa8a778e47a921faeedad4459ef0`: idéntico byte por byte (`cmp`) |
+| `docs/CONTRATO_LICENCIAS_ADEL_POS.md` en la versión 1.1.0 (V1.1) | `bb0e1cfed215ec58d7b63fa1535ff3c66ee62c1266caba00e67aa6370edf0341` |
+| `docs/CONTRATO_LICENCIAS_ADEL_POS_v5.md` (recibido, sustituido por el `_v6`) | `95c2a250bb8fccf0671ebed7a71a22558a6a0c019cf55d3f9575729bea08679a` |
+
+- El `_v5` y el `_v6` se borraron de `docs/`, como pidió el propietario. La primera versión de la especificación queda sin versionar y sin tocar; se versiona la `_v2`.
+- `StageClosureTest::testTheContractWasNotModified` comprueba el SHA-256 nuevo, y `DECISIONS.md`, sección 2, registra los tres de la V1.1 y la V1.0.
+- `docs/INTEGRACION_ADEL_POS.md` y `docs/INTEGRACION_CLOUD.md` citan el SHA-256 nuevo (`IntegrationGuidesTest`); su texto se alinea en la Fase 2.
+
+### E7-0.4 Reglas comprobadas quitándolas una a la vez
+
+| Regla | Resultado |
+| --- | --- |
+| El contrato vigente es el `_v6` sin un byte de diferencia (un espacio de más al final) | Detectada: `StageClosureTest` e `IntegrationGuidesTest` |
+
+### E7-0.5 Resultado
+
+| Comprobación | Resultado |
+| --- | --- |
+| PHPUnit, **PHP 8.3.36** | **628 pruebas, 38 486 aserciones**, todas OK (4 min 46 s). La fase no agrega pruebas: cambia el SHA-256 que comprueban dos de ellas |
+| Playwright | No aplica: el panel no cambió |
+| `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos (335 archivos) |
+| Bases y usuarios `adelpos_license_test_*` | 0 y 0 |

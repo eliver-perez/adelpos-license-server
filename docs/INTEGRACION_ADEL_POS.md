@@ -2,7 +2,7 @@
 
 Para la etapa de integración de licencias en el **servidor Go del restaurante** de AD-EL POS. Dice qué leer, dónde está cada archivo, cómo obtener las llaves y qué probar contra `licensing.sicrat.com`.
 
-**No sustituye al contrato.** Las reglas están en [`CONTRATO_LICENCIAS_ADEL_POS.md`](CONTRATO_LICENCIAS_ADEL_POS.md), **versión 1.1** (SHA-256 `bb0e1cfed215ec58d7b63fa1535ff3c66ee62c1266caba00e67aa6370edf0341`). Sus cambios desde la 1.0 están en el Anexo B del contrato. Si esta guía y el contrato difieren, manda el contrato. Si la integración encuentra una incompatibilidad, se registra una propuesta para la versión siguiente y se sigue con la 1.1 hasta que el propietario la apruebe: ningún proyecto cambia el contrato por su cuenta.
+**No sustituye al contrato.** Las reglas están en [`CONTRATO_LICENCIAS_ADEL_POS.md`](CONTRATO_LICENCIAS_ADEL_POS.md), **versión 1.1** (SHA-256 `4c9ca4f6fea4e35c2c09549d6772a9c3e807aa8a778e47a921faeedad4459ef0`). Sus cambios desde la 1.0 están en el Anexo B del contrato. Si esta guía y el contrato difieren, manda el contrato. Si la integración encuentra una incompatibilidad, se registra una propuesta para la versión siguiente y se sigue con la 1.1 hasta que el propietario la apruebe: ningún proyecto cambia el contrato por su cuenta.
 
 ADEL POS Cloud, que solo verifica licencias, tiene su propia guía: [`INTEGRACION_CLOUD.md`](INTEGRACION_CLOUD.md).
 

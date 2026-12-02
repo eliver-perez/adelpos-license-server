@@ -32,11 +32,11 @@ final class StageClosureTest extends TestCase
 
 	public function testTheContractWasNotModified(): void
 	{
-		// El contrato V1.1 (adoptado en la etapa 6, Fase 0) es la fuente de verdad: el contenido exacto de
-		// CONTRATO_LICENCIAS_ADEL_POS_v4.md. No se edita: una ambigüedad va como consulta al propietario, y un
-		// cambio espera a la versión siguiente.
+		// El contrato V1.1 con su revisión editorial (Anexo C, adoptada en la etapa 7, Fase 0) es la fuente de
+		// verdad: el contenido exacto de CONTRATO_LICENCIAS_ADEL_POS_v6.md. No se edita: una ambigüedad va como
+		// consulta al propietario, y un cambio espera a la versión siguiente.
 		self::assertSame(
-			'bb0e1cfed215ec58d7b63fa1535ff3c66ee62c1266caba00e67aa6370edf0341',
+			'4c9ca4f6fea4e35c2c09549d6772a9c3e807aa8a778e47a921faeedad4459ef0',
 			hash_file('sha256', self::root() . '/docs/CONTRATO_LICENCIAS_ADEL_POS.md'),
 		);
 	}

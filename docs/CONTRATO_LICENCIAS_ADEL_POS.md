@@ -1,12 +1,14 @@
 # Contrato de licencias AD-EL POS — V1.1
 
-Documento compartido entre dos proyectos:
+Documento compartido entre tres proyectos:
 
 - **Servidor de licencias de AD-EL POS** (PHP/MySQL), en `licensing.sicrat.com` para pruebas.
 - **AD-EL POS:** el servidor Go del restaurante y su etapa de integración de licencias.
 - **ADEL POS Cloud** (servicio en la nube, proyecto aparte): solo **verifica** licencias para saber si una instalación tiene la función `cloud` (§10.1).
 
 **Esta es la versión 1.1 del contrato.** Sustituye a la 1.0 del 18 de noviembre de 2026 y es **compatible hacia atrás**: una versión de AD-EL POS que solo conoce la 1.0 acepta las licencias 1.1 y sigue funcionando igual. Los cambios están en el Anexo B.
+
+**Revisión editorial del 1 y 2 de diciembre de 2026.** Esta versión del documento corrige errores de texto y precisa varias reglas del agregado ADEL POS Cloud, sin cambiar el formato firmado ni la API (Anexo C). Sigue siendo la V1.1 y las licencias siguen firmando `schema_version: "1.1"`.
 
 Las licencias nuevas llevan `schema_version: "1.1"`. Las licencias 1.0 ya instaladas siguen siendo válidas.
 
@@ -141,7 +143,8 @@ Todos los campos son obligatorios. Los que admiten `null` lo indican.
 **Compatibilidad entre 1.0 y 1.1:**
 - Un cliente 1.0 recibe `features: { "cloud": true }`, ignora la clave porque no la conoce, e ignora `feature_terms` por ser un campo desconocido. La licencia es válida para él sin ningún cambio.
 - Un cliente 1.1 que recibe una licencia `"1.0"` trata `feature_terms` como `{}`: ninguna función está activa. En `"1.1"` y posteriores, `feature_terms` es obligatorio.
-- Un cliente 1.1 **no rechaza la licencia** por un problema dentro de `feature_terms` (una clave sin pareja, una condición mal formada, una `source` desconocida): solo deja **inactiva** esa función. El resto de la licencia se verifica con las reglas de siempre.
+- Un cliente 1.1 **no rechaza la licencia** por un problema dentro de `feature_terms` (una clave sin pareja o una condición mal formada): solo deja **inactiva** esa función. El resto de la licencia se verifica con las reglas de siempre.
+- Una `source` con un valor que el cliente no conoce **no** es un problema: la función se evalúa igual (§4.1).
 
 **El servidor valida cada contenido antes de firmarlo.** Si no cumple, no firma y la operación se revierte por completo. El servidor nunca firma una función sin su condición ni una condición sin su función.
 
@@ -151,7 +154,7 @@ Cada entrada de `feature_terms` tiene exactamente estos campos:
 
 | Campo | Regla |
 | --- | --- |
-| `source` | `plan` (la incluye el plan de la licencia) o `addon` (agregado mensual pagado aparte). Es **informativo**: no cambia cómo se evalúa la función. Un cliente acepta otros valores de `source` sin desactivar la función por eso. |
+| `source` | El servidor solo firma `plan` (la incluye el plan de la licencia) o `addon` (agregado mensual pagado aparte). Es **informativo**: no cambia cómo se evalúa la función. El cliente acepta cualquier texto no vacío, para que un origen nuevo en el futuro no apague la función en clientes anteriores. |
 | `until` | Instante exclusivo, con el mismo formato que `expires_at` (§3). Nunca `null`. |
 | `grace_days` | Entero de 0 a 30. Tolerancia propia de la función. |
 
@@ -159,7 +162,7 @@ Cada entrada de `feature_terms` tiene exactamente estos campos:
 
 1. la licencia es válida (§10) y `license_status` es `active`;
 2. el estado temporal de la licencia (§5.6) es vigente o tolerancia;
-3. la clave está en `features` con valor `true` **y** en `feature_terms` con una condición bien formada;
+3. la clave está en `features` con valor `true` **y** en `feature_terms` con una condición bien formada: exactamente los campos `source` (texto no vacío), `until` (instante válido según §3) y `grace_days` (entero de 0 a 30);
 4. `ahora < until + grace_days × 86 400 s`.
 
 En AD-EL POS, `ahora` es el `ahora_efectivo` de la §5.6. En ADEL POS Cloud es la hora de su propio servidor.
@@ -197,7 +200,7 @@ En AD-EL POS, `ahora` es el `ahora_efectivo` de la §5.6. En ADEL POS Cloud es l
 
 ### 5.3 Renovación de suscripciones
 
-El administrador captura la **fecha de pago** y la **duración**. La fecha de pago por omisión es la actual; no puede ser futura ni anterior al último pago registrado de la licencia. La duración puede ser distinta de la anterior.
+El administrador captura la **fecha de pago** y la **duración**. La fecha de pago por omisión es la actual; no puede ser futura ni anterior al último pago registrado de la licencia, **de cualquier concepto, incluidos los del agregado ADEL POS Cloud** (§11.5). La duración puede ser distinta de la anterior.
 
 ```
 limite_tolerancia = expires_at + grace_days × 24 h          (exclusivo, en UTC)
@@ -375,6 +378,7 @@ proof   = base64url(Ed25519.sign(llave_privada_de_licencias, mensaje))
 - No lleva dígito de control.
 - **Entrada aceptada:** con o sin guiones (exactamente en esa agrupación, o los 15 símbolos seguidos), en mayúsculas o minúsculas, con espacios al inicio o al final. El servidor lo normaliza antes de buscarlo.
 - Cualquier otro texto es un código mal formado y recibe la misma respuesta que un código desconocido (`404 LICENSE_NOT_FOUND`).
+- **Excepción, error de forma de la petición:** un `license_key` vacío, de más de 256 caracteres o con caracteres de control recibe `400 INVALID_REQUEST`, como cualquier campo con formato incorrecto (§8.7).
 - AD-EL POS puede validar el formato antes de enviarlo para avisar de errores de captura, pero nunca puede saber si un código existe sin preguntarle al servidor.
 
 Respuesta de éxito `200`:
@@ -562,7 +566,7 @@ Sirve para recuperar una instalación en estado «hora no confiable» (§6) cuya
 - `issued_at` es la hora del servidor al firmar. `expires_at` es `issued_at` + 24 horas.
 
 **AD-EL POS lo acepta** solo si se cumple todo:
-1. encabezado, firma, `kid` y `environment` como en §10.1 y §10.2, con `typ` `adelpos-unlock+jws`;
+1. encabezado, firma, `kid` y `environment` como en los puntos 1 y 2 de la §10, con `typ` `adelpos-unlock+jws`;
 2. `product_id` es `adel_pos`; `server_id` e `installation_public_key` son exactamente los suyos; `activation_id` y `license_id` son los de la licencia aceptada más reciente de esa instalación;
 3. `unlock_id` nunca se ha usado en esa instalación (se guarda de forma persistente);
 4. la **hora local actual del equipo** está entre `issued_at − 10 minutos` y `expires_at`. Es decir: primero se corrige la hora del equipo y después se importa el archivo.
@@ -695,7 +699,8 @@ sugerido = máximo(0, precio_nuevo − bonificación)
 | Perpetua | **Nunca**, aunque su plan la incluya | Sí |
 | Prueba | Sí, si su plan la incluye | **Nunca** |
 
-- El agregado solo se puede activar en una licencia **activada**, no revocada. Nunca si el plan ya incluye la función.
+- El agregado solo se puede activar en una licencia **activada**, no revocada. Nunca si el plan ya incluye la función, **ni mientras la licencia conserve la función por plan** después de que su plan dejó de incluirla (ver «Cambios del catálogo»): en ese tiempo el panel muestra «Incluida en el plan hasta el …; el agregado se puede activar después».
+- **Fecha de pago del agregado:** por omisión, la actual. No puede ser futura, ni anterior a la activación de la licencia, ni anterior al último pago registrado **del agregado** en esa licencia. Los pagos de la licencia no la limitan. Al revés sí: los pagos del agregado limitan la fecha de los pagos de la licencia (§5.3), porque una renovación tardía o un cambio de plan pueden cambiar el día de corte con el que se calculó el agregado.
 - **Precio del agregado:** uno solo, mensual, en MXN, configurable en el panel. Es igual para todos los planes.
 
 **Condiciones que se firman:**
@@ -820,12 +825,12 @@ Las fechas y las bonificaciones las calcula solo el servidor. El verificador no 
 4. Al renovar, se cuenta desde el vencimiento si se pagó antes de vencer o dentro de la tolerancia. Si se pagó después, se cuenta desde la fecha de pago y se regalan los días de tolerancia.
 5. Tolerancia de 5 días en suscripciones. Las pruebas no tienen tolerancia.
 6. Pruebas de 15 días, 1 mes o 3 meses, con el plan elegido al emitir. Se convierten en cualquier tipo y también se transfieren.
-7. Perpetua con 0, 6 o 12 meses de actualizaciones (6 por omisión), contados desde la activación en línea o desde la generación del `.lic`. El mantenimiento se compra solo por 12 meses.
+7. Perpetua con 0, 6 o 12 meses de actualizaciones (6 por omisión), contados desde el inicio del primer periodo (la activación en línea o la generación del `.lic`), o desde la fecha de pago si viene de una prueba convertida (§5.4). El mantenimiento se compra solo por 12 meses.
 8. Transferencia por autoservicio:
    - una sola pendiente; el contador vuelve a 0 al confirmarse, también sin internet;
    - el superadministrador puede liberar el contador a mano, con motivo y auditoría;
    - las alertas se muestran en el panel, sin correos.
-9. Planes básico, elemental y premium, editables y con precios opcionales. Los aumentos se propagan solo si se elige. Un cambio del catálogo nunca reduce las licencias existentes.
+9. Planes básico, elemental y premium, editables y con precios opcionales. Los aumentos se propagan solo si se elige. Un cambio del catálogo nunca reduce los cupos de las licencias existentes; ADEL POS Cloud sigue la decisión 17.
 10. Al subir de plan: bonificación de lo pagado y no consumido (suscripción) o diferencia de precio (perpetua). Al bajar de plan: aplica al vencer lo pagado. La perpetua no baja.
 11. Al vencer, se puede cobrar y cerrar lo capturado, pero no capturar pedidos nuevos ni agregar productos.
 12. Tabla de estados de la §6.
@@ -910,3 +915,22 @@ Las fechas y las bonificaciones las calcula solo el servidor. El verificador no 
 | B8 | `server_time` orientativo en la respuesta del desafío | Integración L1 | §8.1 |
 | B9 | G-1: `409 REQUEST_CONFLICT` antes de verificar la prueba | Integración L1 | §8.7 |
 | B10 | Nuevos archivos de prueba y caso de compatibilidad con el verificador 1.0 | — | §13 |
+
+---
+
+## Anexo C — Revisión editorial de la 1.1 (1 y 2 de diciembre de 2026)
+
+No cambia el formato firmado, la API ni el comportamiento de los clientes ya implementado.
+
+| N.º | Cambio | Dónde |
+| --- | --- | --- |
+| C1 | Se quita la contradicción sobre una `source` desconocida: la función se evalúa igual. Vale lo que ya decía la §4.1. | §4, §4.1 |
+| C2 | Se define qué es una condición bien formada. | §4.1 |
+| C3 | La referencia inexistente «§10.2» pasa a «puntos 1 y 2 de la §10». | §9.3 |
+| C4 | El agregado no se vende mientras la licencia conserve la función por plan. | §11.5 |
+| C5 | La fecha de pago del agregado se limita por los pagos del agregado, no por los de la licencia. | §11.5 |
+| C6 | El documento es compartido entre tres proyectos. | Introducción |
+| C7 | La fecha de pago de la licencia también la limitan los pagos del agregado. | §5.3, §11.5 |
+| C8 | Un `license_key` vacío, demasiado largo o con caracteres de control es `400 INVALID_REQUEST`. | §8.3 |
+| C9 | La decisión 7 cuenta las actualizaciones de una prueba convertida desde la fecha de pago. | §14 |
+| C10 | La decisión 9 dice «cupos» y remite a la 17 para ADEL POS Cloud. | §14 |

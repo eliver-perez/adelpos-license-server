@@ -28,11 +28,14 @@ Este servidor deriva del servidor de licencias de **AIDEX**. Es la única menci�
 
 | Documento | Versión | SHA-256 |
 | --- | --- | --- |
-| `docs/CONTRATO_LICENCIAS_ADEL_POS.md` | **V1.1**, vigente: adoptada el 2026-11-30 al empezar la etapa 6 (Fase 0). Es el contenido de `CONTRATO_LICENCIAS_ADEL_POS_v4.md`, sin cambios, con el nombre de siempre en el repositorio. **Sus cambios respecto de la 1.0 están en su Anexo B** (B1 a B10) | `bb0e1cfed215ec58d7b63fa1535ff3c66ee62c1266caba00e67aa6370edf0341` |
+| `docs/CONTRATO_LICENCIAS_ADEL_POS.md` | **V1.1 con su revisión editorial**, vigente: adoptada el 2026-12-02 al empezar la etapa 7 (Fase 0). Es el contenido de `CONTRATO_LICENCIAS_ADEL_POS_v6.md`, sin cambios, con el nombre de siempre en el repositorio. **Sus cambios respecto de la 1.0 están en su Anexo B** (B1 a B10) y **los de la revisión editorial, en su Anexo C** (C1 a C10). No cambia el formato firmado ni la API | `4c9ca4f6fea4e35c2c09549d6772a9c3e807aa8a778e47a921faeedad4459ef0` |
+| `docs/CONTRATO_LICENCIAS_ADEL_POS.md` en la etapa 6 y la versión 1.1.0 | **V1.1**, adoptada el 2026-11-30 al empezar la etapa 6 (Fase 0): el contenido de `CONTRATO_LICENCIAS_ADEL_POS_v4.md`. Su revisión editorial la sustituye | `bb0e1cfed215ec58d7b63fa1535ff3c66ee62c1266caba00e67aa6370edf0341` |
 | `docs/CONTRATO_LICENCIAS_ADEL_POS.md` en las etapas 5 y la versión 1.0.0 | **V1.0 definitiva**, adoptada el 2026-11-17 al empezar la etapa 5 (Fase 0): el contenido de `CONTRATO_LICENCIAS_ADEL_POS_v3.md`. La V1.1 la sustituye y es compatible hacia atrás | `e3435f16e27e11c85ac263ef2accfa72aad07cf30dbcdee0a0b8b22326314058` |
 | `docs/CONTRATO_LICENCIAS_ADEL_POS.md` hasta la etapa 4 | Borrador inicial del 16 de noviembre de 2026, que la V1.0 definitiva sustituye | `a4c3bfd0ec428b7dc14434e294d6fbb10940c8992718b7d4db2a0703f1f554bb` |
 
 **La V1.1 es el contrato vigente desde la etapa 6.** Las licencias nuevas se firman con `schema_version: "1.1"` y el campo `feature_terms`; una instalación que solo conoce la 1.0 las acepta igual (contrato §4, «Compatibilidad entre 1.0 y 1.1»). Los cambios (la función `cloud` y sus condiciones, las reglas de cobro de ADEL POS Cloud, el estado «hora no confiable», el desbloqueo `.unlock`, los cupos por terminal, el formato del código comercial, el `server_time` del desafío, el `409 REQUEST_CONFLICT` antes de verificar la prueba y los archivos de prueba nuevos) están en el **Anexo B** del contrato. **No se edita**: una ambigüedad se registra como consulta al propietario.
+
+**Revisión editorial de la V1.1 (etapa 7).** Sigue siendo la V1.1: las licencias siguen firmando `schema_version: "1.1"` y ni el formato firmado ni la API cambian. Su **Anexo C** corrige la contradicción sobre una `source` desconocida (C1), define la condición bien formada (C2), corrige la cita de «§10.2» (C3), precisa dos reglas del agregado ADEL POS Cloud (C4: no se vende mientras la licencia conserve la función por plan; C5: su fecha de pago la limitan los pagos del agregado) y recoge los cuatro puntos de la primera revisión de la Fase 0 (C6 a C10), dos de ellos tal como ya hacía el servidor (C7 y C8). Se adoptó después de una revisión completa (AVANCE, E7-0.2).
 
 **Historia de la V1.0.** La V1.0 definitiva incorpora las 37 aclaraciones registradas durante las etapas 2 a 4 (secciones 9 y 15) y no cambia el formato firmado: las licencias siguen llevando `schema_version: "1.0"`. **No se edita.** Desde la etapa 5 una ambigüedad se registra como consulta al propietario, y cualquier cambio espera a la versión 1.1.
 
@@ -859,3 +862,28 @@ Las guías de integración, la sección 14 de la guía de despliegue y las compr
 | 3 | **El borrador `docs/CONTRATO_LICENCIAS_ADEL_POS_v4.md` no lo versiono ni lo borro.** Es idéntico al contrato adoptado. Los `_v2` y `_v3` los versionó el propietario en su propio commit (`b70f0f3`). | El propietario decide qué hacer con sus borradores. |
 | 4 | **Las consultas al propietario del cierre son 20** (AVANCE, E6-8.5). Dos son detalles del texto del contrato (§4 frente al §4.1 y la cita de §10.2 del §9.3) que no se corrigieron porque el contrato no se modifica después de adoptarlo. | La especificación: «Después de adoptarlo, no lo modifiques». |
 | 5 | **Defecto visual corregido al revisar las capturas:** en el formulario del plan, el bloque de ADEL POS Cloud ponía «ADEL POS Cloud» dentro del círculo numerado, que lo partía en tres líneas. Ahora es el bloque **04, «ADEL POS Cloud»**, y «¿A qué licencias aplican los cupos nuevos?» pasa a ser el 05. `docs/PANEL.md` lo nombra entre los bloques del formulario. | Los demás bloques llevan un número en ese círculo. |
+
+## 21. Decisiones del propietario para la etapa 7
+
+Son del 2026-12-01 y el 2026-12-02 y están al inicio de la especificación de la etapa (`docs/ETAPA_7_V1_1_1_LISTA_PARA_LA_NUBE_v2.md`, que sustituye a la primera versión).
+
+| # | Decisión |
+| --- | --- |
+| 1 | **Contrato:** se adopta el `_v6`, que sustituye al `_v5`: la V1.1 con su revisión editorial (Anexo C, C1 a C10). **C7:** el servidor queda como está; los pagos del agregado sí limitan la fecha de los pagos de la licencia. **C8:** el servidor queda como está; `400 INVALID_REQUEST` para un `license_key` vacío, de más de 256 caracteres o con caracteres de control. |
+| 2 | **Fecha de pago del agregado ADEL POS Cloud:** no puede ser futura, ni anterior a la activación de la licencia, ni anterior al último pago **del agregado** en esa licencia. Los pagos de la licencia ya no la limitan. |
+| 3 | **Plan que dejó de incluir la nube:** mientras la licencia conserve la función por plan, el agregado no se puede activar ni cobrar. El panel muestra «Incluida en el plan hasta el …; el agregado se puede activar después». |
+| 4 | **Consultas de la etapa 6 (AVANCE, E6-8.5):** aprobadas como están implementadas todas las que no cambian estas decisiones. |
+| 5 | **El VPS sigue en `v1.0.0`:** las instrucciones van de `v1.0.0` a `v1.1.1` en un solo paso; la `v1.1.0` nunca se instaló. |
+| 6 | **Versiones de PHP:** en cada fase la suite completa solo en PHP 8.3; PHP 8.5 una vez, en el cierre. Playwright en las fases que cambian el panel y en el cierre. |
+| 7 | **Claude Code no accede al VPS ni sube nada al remoto.** |
+
+## 22. Decisiones técnicas de la etapa 7
+
+### Fase 0 — Revisión y adopción del contrato
+
+| # | Decisión | Motivo |
+| --- | --- | --- |
+| 1 | **La primera revisión (del `_v5`) se detuvo sin adoptar** y entregó cuatro puntos: la introducción decía «dos proyectos» y enumeraba tres; la decisión 9 de la §14 decía que el catálogo «nunca reduce las licencias existentes» frente a la §11.5 («la única regla del catálogo que reduce algo»); la decisión 7 contaba las actualizaciones «desde la activación» frente a la §5.4 (prueba convertida); y la §5.3 quedaba ambigua frente a los pagos del agregado. El propietario los resolvió en el `_v6` (C6, C7, C9 y C10) y agregó C8. | La especificación pide detenerse ante cualquier contradicción y no adoptar. |
+| 2 | **El `_v6` se copió byte por byte** desde `docs/` y se borraron de `docs/` el `_v5` y el `_v6`. La primera versión de la especificación (`docs/ETAPA_7_V1_1_1_LISTA_PARA_LA_NUBE.md`) **no la versiono ni la borro**; se versiona la `_v2`, la vigente. | Lo pidió el propietario para los borradores del contrato; con la especificación anterior no dijo nada, y decide él qué hacer con sus archivos. |
+| 3 | **Las dos guías de integración citan el SHA-256 nuevo** desde esta fase. El resto de su texto se alinea en la Fase 2. | `IntegrationGuidesTest` exige que citen el del contrato vigente. |
+| 4 | **«Caracteres» en los límites de la petición** (§2: `app_version` de 1 a 100; C8: `license_key` de más de 256): el servidor los mide en **bytes** UTF-8, y los caracteres de control son U+0000–U+001F y U+007F, como en el verificador de referencia. Solo cambia algo con texto que no es ASCII, que nunca es un código comercial ni una versión válidos. Se deja así y queda como consulta. | Decisión 1 (C8): «el servidor queda como está». Así es desde la 1.0, también en `openapi.yaml`. |

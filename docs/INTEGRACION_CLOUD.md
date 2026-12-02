@@ -2,7 +2,7 @@
 
 Para el proyecto **ADEL POS Cloud**, el servicio en la nube de AD-EL POS. La nube **solo verifica** licencias: con la licencia que le entrega cada instalación vinculada, decide si la función `cloud` está activa. No emite ni modifica licencias y no habla con el servidor de licencias (contrato §1 y §10.1).
 
-**No sustituye al contrato.** Las reglas están en [`CONTRATO_LICENCIAS_ADEL_POS.md`](CONTRATO_LICENCIAS_ADEL_POS.md), **versión 1.1** (SHA-256 `bb0e1cfed215ec58d7b63fa1535ff3c66ee62c1266caba00e67aa6370edf0341`). Si esta guía y el contrato difieren, manda el contrato. Ningún proyecto cambia el contrato por su cuenta: una incompatibilidad se registra como propuesta para la versión siguiente.
+**No sustituye al contrato.** Las reglas están en [`CONTRATO_LICENCIAS_ADEL_POS.md`](CONTRATO_LICENCIAS_ADEL_POS.md), **versión 1.1** (SHA-256 `4c9ca4f6fea4e35c2c09549d6772a9c3e807aa8a778e47a921faeedad4459ef0`). Si esta guía y el contrato difieren, manda el contrato. Ningún proyecto cambia el contrato por su cuenta: una incompatibilidad se registra como propuesta para la versión siguiente.
 
 La integración en el servidor Go del restaurante tiene su propia guía: [`INTEGRACION_ADEL_POS.md`](INTEGRACION_ADEL_POS.md).
 
