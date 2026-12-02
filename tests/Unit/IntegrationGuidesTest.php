@@ -5,9 +5,10 @@ namespace AdelPos\License\Tests\Unit;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Las guías de integración (docs/INTEGRACION_ADEL_POS.md y docs/INTEGRACION_CLOUD.md; etapa 6, Fase 7) remiten al
- * contrato V1.1 vigente: citan su SHA-256, cada sección que nombran existe, y los archivos, las funciones del
- * verificador de referencia y los casos de prueba que nombran existen, con las cifras que dicen.
+ * Las guías de integración (docs/INTEGRACION_ADEL_POS.md y docs/INTEGRACION_CLOUD.md; etapa 6, Fase 7, y etapa 7,
+ * Fase 2) remiten al contrato V1.1 vigente, con su revisión editorial: citan su SHA-256, cada sección que nombran
+ * existe, y los archivos, las funciones del verificador de referencia y los casos de prueba que nombran existen, con
+ * las cifras que dicen.
  */
 final class IntegrationGuidesTest extends TestCase
 {
@@ -36,7 +37,9 @@ final class IntegrationGuidesTest extends TestCase
 			$text = self::read($guide);
 			self::assertStringContainsString('**versión 1.1** (SHA-256 `' . $hash . '`)', $text, $guide);
 			self::assertStringContainsString('Si esta guía y el contrato difieren, manda el contrato.', $text, $guide);
-			self::assertStringContainsString('verificador de referencia de la etiqueta `v1.1.0`', $text, $guide);
+			self::assertStringContainsString('verificador de referencia de la etiqueta `v1.1.1`', $text, $guide);
+			// La V1.1 con su revisión editorial (etapa 7): la condición bien formada y la «source» desconocida.
+			self::assertStringContainsString('**revisión editorial** (Anexo C)', $text, $guide);
 		}
 	}
 

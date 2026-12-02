@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
  * La guía de despliegue (DEPLOY_UBUNTU_24_04.md; etapa 5, Fase 6) coincide con el repositorio: cada herramienta
  * y archivo que nombra existe, despliega etiquetas desde un clon, y sus rutas son las de los ejemplos de deploy/.
  * Las correcciones del primer despliegue (etapa 6, Fase 1.5) tienen una comprobación cada una, y la actualización
- * de v1.0.0 a v1.1.0 (sección 14; etapa 6, Fase 7) también.
+ * de v1.0.0 a v1.1.1 en un solo paso (sección 14; etapa 6, Fase 7, y etapa 7, Fase 2) también.
  */
 final class DeployGuideTest extends TestCase
 {
@@ -84,7 +84,7 @@ final class DeployGuideTest extends TestCase
 			self::assertMatchesRegularExpression('/^## ' . $section . '\. /m', $guide, 'Sección ' . $section);
 		}
 		self::assertStringContainsString('git clone git@github-adelpos-license:', $guide);
-		self::assertStringContainsString('checkout --detach v1.1.0', $guide);
+		self::assertStringContainsString('checkout --detach v1.1.1', $guide);
 		self::assertDoesNotMatchRegularExpression('/checkout\s+main|pull\s+origin\s+main/', $guide);
 		// Cada instalación de dependencias (la primera, la de la actualización y las dos de volver a la versión
 		// anterior) es sin las de desarrollo.
@@ -139,20 +139,20 @@ final class DeployGuideTest extends TestCase
 		self::assertStringContainsString("composer --version\ngit --version\ncertbot --version", $tools);
 		self::assertStringContainsString("sudo apt install certbot\ncertbot --version", $tools);
 		$remote = self::commands(self::part('### 1.2'));
-		self::assertBefore('git push origin main', 'git push origin v1.1.0', $remote);
-		self::assertBefore('git push origin v1.1.0', 'git ls-remote --tags origin', $remote);
-		// La instalación inicial (pasos 1 a 13) es la de v1.1.0; v1.0.0 solo aparece en la actualización (14).
+		self::assertBefore('git push origin main', 'git push origin v1.1.1', $remote);
+		self::assertBefore('git push origin v1.1.1', 'git ls-remote --tags origin', $remote);
+		// La instalación inicial (pasos 1 a 13) es la de v1.1.1; v1.0.0 solo aparece en la actualización (14).
 		self::assertStringNotContainsString('v1.0.0', (string) strstr(self::guide(), "\n## 14. ", true));
 	}
 
 	public function testTheCloneExplainsHowToBringAMissingTag(): void
 	{
 		$clone = self::part('### 3.2');
-		self::assertStringContainsString('sudo git -C /srv/adelpos-license/app checkout --detach v1.1.0', $clone);
+		self::assertStringContainsString('sudo git -C /srv/adelpos-license/app checkout --detach v1.1.1', $clone);
 		self::assertStringContainsString('--detach does not take a path argument', $clone);
 		// Si la etiqueta no está en el clon, se trae del remoto y se comprueba que llegó.
 		self::assertStringContainsString(
-			"sudo git -C /srv/adelpos-license/app fetch --tags\nsudo git -C /srv/adelpos-license/app tag -l v1.1.0",
+			"sudo git -C /srv/adelpos-license/app fetch --tags\nsudo git -C /srv/adelpos-license/app tag -l v1.1.1",
 			self::commands($clone),
 		);
 	}
@@ -203,7 +203,7 @@ final class DeployGuideTest extends TestCase
 			}
 		}
 		// configure, migrate, bootstrap-admin, generate y activate (pasos 5 a 8), las dos del ensayo (12.3), y la
-		// migración y la configuración de la restauración de la actualización (14.7 y 14.10).
+		// migración y la configuración de la restauración de la actualización (14.7 y 14.11).
 		self::assertSame(9, $asking);
 		self::assertSame(2, preg_match_all('/^# Pide contraseña/m', self::commands(self::part('## 14.'))));
 	}
@@ -361,12 +361,12 @@ final class DeployGuideTest extends TestCase
 			'sudo ls -lt /srv/adelpos-license/backup/archives',
 			'SELECT COUNT(*) FROM adelpos_license.license_features WHERE enabled=1;',
 			'sudo git -C /srv/adelpos-license/app fetch --tags',
-			'sudo git -C /srv/adelpos-license/app checkout --detach v1.1.0',
+			'sudo git -C /srv/adelpos-license/app checkout --detach v1.1.1',
 			'composer install --no-dev',
 			'php8.3 bin/migrate.php --user=adelpos_license_migrate',
 			'php8.3 bin/grants.php --database=adelpos_license --user=adelpos_license_app',
 			'php8.3 bin/preflight.php --require-signer',
-			'sudo git -C /srv/adelpos-license/app diff --stat v1.0.0 v1.1.0 -- deploy/',
+			'sudo git -C /srv/adelpos-license/app diff --stat v1.0.0 v1.1.1 -- deploy/',
 			'sudo systemctl reload php8.3-fpm',
 			'sudo rm /srv/adelpos-license/shared/maintenance.flag',
 			'php8.3 bin/verify-deployment.php',
@@ -394,7 +394,7 @@ final class DeployGuideTest extends TestCase
 		}
 		// Sin migrar, se vuelve a la etiqueta anterior. Con la base migrada, y solo si la versión nueva no firmó
 		// nada, se restaura el respaldo previo en una base nueva, con la etiqueta anterior.
-		$back = self::part('### 14.10');
+		$back = self::part('### 14.11');
 		self::assertStringContainsString('las migraciones no se deshacen', $back);
 		self::assertStringContainsString('CREATE DATABASE adelpos_license_restaurada', $back);
 		$back = self::commands($back);
@@ -419,19 +419,50 @@ final class DeployGuideTest extends TestCase
 		}
 	}
 
+	public function testTheUpdateGoesStraightFromVersion100AndConfiguresTheCloudInThePanel(): void
+	{
+		// El VPS sigue en v1.0.0 y nunca tuvo la v1.1.0 (etapa 7, decisión 5): se actualiza en un solo paso.
+		$update = self::part('## 14.');
+		self::assertStringContainsString('de `v1.0.0` a `v1.1.1`, en un solo paso', $update);
+		self::assertStringContainsString('nunca tuvo la `v1.1.0`', $update);
+		self::assertStringNotContainsString('checkout --detach v1.1.0', self::guide());
+		// Después de actualizar: los planes con ADEL POS Cloud y el precio del agregado, en el panel, con los textos
+		// que muestra el panel.
+		$panel = self::part('### 14.10');
+		$plans = (string) file_get_contents(self::root() . '/templates/plans.php');
+		$planForm = (string) file_get_contents(self::root() . '/templates/plan-form.php');
+		foreach (
+			[
+				'Incluye ADEL POS Cloud' => $planForm,
+				'Solo a licencias nuevas' => $planForm,
+				'También a las existentes que siguen este plan' => $planForm,
+				'Plan guardado. Licencias actualizadas:' => $planForm,
+				'Agregado ADEL POS Cloud' => $plans,
+				'Precio del agregado guardado. Queda en la auditoría.' => $plans,
+			]
+			as $text => $template
+		) {
+			self::assertStringContainsString($text, $panel, $text);
+			self::assertStringContainsString($text, $template, $text);
+		}
+		self::assertStringContainsString('desde el panel y como superadministrador', $panel);
+		self::assertBefore('### 14.9 ', '### 14.10 ', self::guide());
+		self::assertBefore('### 14.10 ', '### 14.11 Volver a la versión anterior', self::guide());
+	}
+
 	public function testTheDeployFilesDidNotChangeSinceVersion100(): void
 	{
 		if (self::git(['rev-parse', '--verify', '--quiet', 'refs/tags/v1.0.0'])[0] !== 0) {
 			self::markTestSkipped('Requiere la etiqueta v1.0.0 en el repositorio de git.');
 		}
-		// La sección 14.8 dice que de v1.0.0 a v1.1.0 no cambió ningún archivo de deploy/: se comprueba con git,
+		// La sección 14.8 dice que de v1.0.0 a v1.1.1 no cambió ningún archivo de deploy/: se comprueba con git,
 		// contra los archivos de este árbol.
 		[$status, $changed] = self::git(['diff', '--name-only', 'v1.0.0', '--', 'deploy/']);
 		self::assertSame(0, $status, $changed);
 		self::assertSame('', trim($changed), 'Cambió deploy/ desde v1.0.0: la sección 14.8 debe decir qué reinstalar.');
 		$deploy = self::part('### 14.8');
 		self::assertStringContainsString(
-			'sudo git -C /srv/adelpos-license/app diff --stat v1.0.0 v1.1.0 -- deploy/',
+			'sudo git -C /srv/adelpos-license/app diff --stat v1.0.0 v1.1.1 -- deploy/',
 			self::commands($deploy),
 		);
 		self::assertStringContainsString('no cambió ningún archivo de `deploy/`', $deploy);

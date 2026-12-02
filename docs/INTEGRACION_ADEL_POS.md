@@ -2,7 +2,7 @@
 
 Para la etapa de integración de licencias en el **servidor Go del restaurante** de AD-EL POS. Dice qué leer, dónde está cada archivo, cómo obtener las llaves y qué probar contra `licensing.sicrat.com`.
 
-**No sustituye al contrato.** Las reglas están en [`CONTRATO_LICENCIAS_ADEL_POS.md`](CONTRATO_LICENCIAS_ADEL_POS.md), **versión 1.1** (SHA-256 `4c9ca4f6fea4e35c2c09549d6772a9c3e807aa8a778e47a921faeedad4459ef0`). Sus cambios desde la 1.0 están en el Anexo B del contrato. Si esta guía y el contrato difieren, manda el contrato. Si la integración encuentra una incompatibilidad, se registra una propuesta para la versión siguiente y se sigue con la 1.1 hasta que el propietario la apruebe: ningún proyecto cambia el contrato por su cuenta.
+**No sustituye al contrato.** Las reglas están en [`CONTRATO_LICENCIAS_ADEL_POS.md`](CONTRATO_LICENCIAS_ADEL_POS.md), **versión 1.1** (SHA-256 `4c9ca4f6fea4e35c2c09549d6772a9c3e807aa8a778e47a921faeedad4459ef0`). Sus cambios desde la 1.0 están en el Anexo B del contrato, y su **revisión editorial** (Anexo C) precisa qué es una condición bien formada y que una `source` desconocida no apaga la función (C1 y C2) y escribe el `400` de un código comercial vacío, demasiado largo o con caracteres de control (C8), sin cambiar el formato firmado ni la API. Si esta guía y el contrato difieren, manda el contrato. Si la integración encuentra una incompatibilidad, se registra una propuesta para la versión siguiente y se sigue con la 1.1 hasta que el propietario la apruebe: ningún proyecto cambia el contrato por su cuenta.
 
 ADEL POS Cloud, que solo verifica licencias, tiene su propia guía: [`INTEGRACION_CLOUD.md`](INTEGRACION_CLOUD.md).
 
@@ -26,6 +26,7 @@ ADEL POS Cloud, que solo verifica licencias, tiene su propia guía: [`INTEGRACIO
 | §12 Privacidad y seguridad | Qué no se guarda ni se registra. |
 | §13 Archivos de prueba | Qué casos hay y para qué sirven. |
 | Anexo B | Qué cambió de la 1.0 a la 1.1. |
+| Anexo C | La revisión editorial de la 1.1: no cambia el formato firmado, la API ni el comportamiento ya implementado. |
 
 La §11 (planes y ciclo comercial) es del servidor de licencias. Para AD-EL POS basta saber que una renovación, una conversión, un cambio de plan, una reducción o un cambio de ADEL POS Cloud llegan como **una revisión nueva** de la misma licencia (§8.5).
 
@@ -33,7 +34,7 @@ La §11 (planes y ciclo comercial) es del servidor de licencias. Para AD-EL POS 
 
 ## 2. Dónde está cada archivo
 
-Todo está en `contracts/v1/` de este repositorio, en la etiqueta **`v1.1.0`**:
+Todo está en `contracts/v1/` de este repositorio, en la etiqueta **`v1.1.1`**:
 
 | Archivo | Qué es |
 | --- | --- |
@@ -53,7 +54,7 @@ El verificador ejecuta todos los casos:
 env GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go run -C contracts/v1/verify . ../fixtures/vectors.json
 ```
 
-**La base de la verificación en AD-EL POS es el verificador de referencia de la etiqueta `v1.1.0`** (`contracts/v1/verify/`, contrato §10). Copia `contracts/v1/` al proyecto de AD-EL POS desde esa etiqueta, sin cambios, y anota de dónde salió. Las pruebas de AD-EL POS deben pasar los mismos casos que el verificador de referencia. Si algo no coincide, el error está en la integración o hay que proponer una versión nueva del contrato; los archivos no se editan.
+**La base de la verificación en AD-EL POS es el verificador de referencia de la etiqueta `v1.1.1`** (`contracts/v1/verify/`, contrato §10). Copia `contracts/v1/` al proyecto de AD-EL POS desde esa etiqueta, sin cambios, y anota de dónde salió. Si ya copiaste la de la `v1.1.0`, cámbiala: aquel verificador daba por bien formada una condición con `source` vacía, y su esquema solo admitía `plan` o `addon`. Las pruebas de AD-EL POS deben pasar los mismos casos que el verificador de referencia. Si algo no coincide, el error está en la integración o hay que proponer una versión nueva del contrato; los archivos no se editan.
 
 ---
 
@@ -87,7 +88,7 @@ Una función está activa en el instante `ahora` si se cumplen las cuatro condic
 
 1. la licencia es válida (§10) y su `license_status` es `active`;
 2. su estado temporal (§5.6) es vigente o tolerancia;
-3. la clave está en `features` con `true` **y** en `feature_terms` con una condición bien formada (exactamente `source`, `until` y `grace_days`);
+3. la clave está en `features` con `true` **y** en `feature_terms` con una condición bien formada: un objeto con **exactamente** `source` (texto no vacío, con cualquier valor), `until` (instante de la §3) y `grace_days` (entero de 0 a 30); un campo de más o de menos la deja mal formada;
 4. `ahora < until + grace_days × 86 400 s`.
 
 **En AD-EL POS, `ahora` es el `ahora_efectivo` de la §5.6**, el mismo con el que calcula el estado de la licencia: el máximo entre el reloj local y la última hora confiable. Así, atrasar el reloj no prolonga la función.
@@ -101,6 +102,7 @@ result := EvaluateFeature(license, "cloud", now)
 ```
 
 - `source` es **informativo**: no cambia cómo se evalúa. El servidor solo firma `plan` o `addon`, pero con cualquier otro texto no vacío la función se evalúa igual; si está vacío o no es texto, la condición está mal formada (§4.1; casos `source_otro_texto`, `source_vacia` y `source_numero`).
+- Una condición mal formada deja **inactiva** solo esa función: la licencia se acepta y se verifica con las reglas de siempre (§4). Los casos `cloud-source-empty`, `cloud-terms-extra-field` y `cloud-grace-out-of-range` lo comprueban en la condición de `cloud` misma, y `cloud-source-unknown`, que una `source` desconocida la deja activa.
 - La función tiene su propia tolerancia (`grace_days`), independiente de la de la licencia: una licencia vencida apaga la función aunque su `until` no haya llegado (condición 2).
 - Los 39 casos de `feature_cases` de `vectors.json` traen el instante exacto y el resultado esperado de cada condición.
 
@@ -141,7 +143,7 @@ El resultado es público y no lleva nada privado:
 
 - Incluye las llaves preparadas, la activa y las anteriores del entorno: guarda **todas** en AD-EL POS, asociadas a su `kid`, para que las licencias firmadas con una llave anterior sigan valiendo.
 - Las mismas llaves firman los desbloqueos de hora (§3 y §9.3): no hay otra exportación.
-- La actualización a la versión 1.1.0 del servidor **no cambia las llaves**.
+- La actualización del servidor a la versión 1.1.1 (y la de la 1.1.0) **no cambia las llaves**.
 - **Al rotar la llave:** el propietario genera la nueva, la exporta, AD-EL POS publica una versión de desarrollo que confía en ella y solo entonces el propietario la activa (`--trust-confirmed`).
 - Una versión de producción nunca incluye estas llaves, ni las de los archivos de prueba.
 
@@ -196,6 +198,8 @@ Formato del `license_key` (§8.3):
 - **no lleva dígito de control**.
 
 **Entrada aceptada:** con guiones (exactamente en esa agrupación) o los 15 símbolos seguidos, en mayúsculas o minúsculas, con espacios al inicio o al final. El servidor lo normaliza antes de buscarlo. Cualquier otro texto es un código mal formado y recibe la misma respuesta que un código desconocido: `404 LICENSE_NOT_FOUND`.
+
+**Excepción, error de forma de la petición (C8):** un `license_key` vacío, de más de 256 caracteres o con caracteres de control recibe `400 INVALID_REQUEST`, como cualquier campo con formato incorrecto (§8.7). El servidor cuenta esos 256 en bytes UTF-8, y los caracteres de control son U+0000 a U+001F y U+007F; con texto ASCII, que es lo único que puede ser un código válido, bytes y caracteres son lo mismo.
 
 AD-EL POS puede validar el formato antes de enviarlo, para avisar de un error de captura (el patrón está en `openapi.yaml`). Pero nunca puede saber si un código existe sin preguntarle al servidor.
 

@@ -2,7 +2,9 @@
 
 Para el proyecto **ADEL POS Cloud**, el servicio en la nube de AD-EL POS. La nube **solo verifica** licencias: con la licencia que le entrega cada instalación vinculada, decide si la función `cloud` está activa. No emite ni modifica licencias y no habla con el servidor de licencias (contrato §1 y §10.1).
 
-**No sustituye al contrato.** Las reglas están en [`CONTRATO_LICENCIAS_ADEL_POS.md`](CONTRATO_LICENCIAS_ADEL_POS.md), **versión 1.1** (SHA-256 `4c9ca4f6fea4e35c2c09549d6772a9c3e807aa8a778e47a921faeedad4459ef0`). Si esta guía y el contrato difieren, manda el contrato. Ningún proyecto cambia el contrato por su cuenta: una incompatibilidad se registra como propuesta para la versión siguiente.
+**No sustituye al contrato.** Las reglas están en [`CONTRATO_LICENCIAS_ADEL_POS.md`](CONTRATO_LICENCIAS_ADEL_POS.md), **versión 1.1** (SHA-256 `4c9ca4f6fea4e35c2c09549d6772a9c3e807aa8a778e47a921faeedad4459ef0`). Es la V1.1 con su **revisión editorial** (Anexo C), que precisa justo lo que la nube necesita: qué es una condición bien formada y que una `source` desconocida no apaga la función (C1 y C2). Si esta guía y el contrato difieren, manda el contrato. Ningún proyecto cambia el contrato por su cuenta: una incompatibilidad se registra como propuesta para la versión siguiente.
+
+Con el contrato y esta guía, la nube puede implementar la verificación sin preguntar nada más: la sección 4 dice cómo con el verificador de referencia, y la 4.2, paso por paso, sin él.
 
 La integración en el servidor Go del restaurante tiene su propia guía: [`INTEGRACION_ADEL_POS.md`](INTEGRACION_ADEL_POS.md).
 
@@ -15,14 +17,15 @@ La integración en el servidor Go del restaurante tiene su propia guía: [`INTEG
 | §1 Responsabilidades | Qué hace ADEL POS Cloud y qué no. |
 | §2 Identificadores | La identidad de una instalación es el par `server_id` + `installation_public_key`. |
 | §3 Formatos y criptografía | JWS Compact, encabezado exacto, `typ` y entornos de firma `test` y `production`. |
-| §4 Contenido de la licencia | Los campos, con `features` y `feature_terms`, y la compatibilidad entre 1.0 y 1.1. |
-| §4.1 Funciones y sus condiciones | **La regla que decide.** Las cuatro condiciones de «función activa». |
+| §4 Contenido de la licencia | Los campos, con `features` y `feature_terms`, y la compatibilidad entre 1.0 y 1.1: un problema dentro de `feature_terms` nunca rechaza la licencia. |
+| §4.1 Funciones y sus condiciones | **La regla que decide.** Las cuatro condiciones de «función activa» y qué es una condición bien formada. |
 | §10 Verificación | Las comprobaciones 1 a 4, las mismas que hace AD-EL POS. |
 | §10.1 Verificación en ADEL POS Cloud | Lo propio de la nube: llaves, destinatario, revisión, hora y retiro anticipado. |
 | §11.5 ADEL POS Cloud | De dónde salen `source`, `until` y `grace_days` (por plan o como agregado). Es del servidor de licencias: la nube no lo recalcula. |
 | §12 Privacidad y seguridad | Los datos que se envían a la nube nunca pasan por el servidor de licencias. |
 | §13 Archivos de prueba | Los casos para probar la verificación. |
 | §15 Fuera de V1.1 | Lo que no existe todavía, como la consulta directa al servidor de licencias. |
+| Anexo C | La revisión editorial: C1 (`source` desconocida) y C2 (condición bien formada) son las que tocan a la nube. |
 
 ---
 
@@ -81,7 +84,7 @@ Lo que la nube **no** hace: no recalcula fechas, cobros ni tolerancias (§11.5 e
 
 ## 4. Evaluar `cloud` con el verificador de referencia
 
-La base es el **verificador de referencia de la etiqueta `v1.1.0`**, en `contracts/v1/verify/` (§13: «es la base para la integración de AD-EL POS y para la verificación en ADEL POS Cloud»). Es código de referencia en Go, sin dependencias externas: se puede copiar y adaptar. Copia `contracts/v1/` desde esa etiqueta, sin cambios, y anota de dónde salió.
+La base es el **verificador de referencia de la etiqueta `v1.1.1`**, en `contracts/v1/verify/` (§13: «es la base para la integración de AD-EL POS y para la verificación en ADEL POS Cloud»). Es código de referencia en Go, sin dependencias externas: se puede copiar y adaptar. Copia `contracts/v1/` desde esa etiqueta, sin cambios, y anota de dónde salió. **Usa la `v1.1.1`, no la `v1.1.0`:** el verificador de la `v1.1.0` todavía daba por bien formada una condición con `source` vacía.
 
 ```go
 verifier := Verifier{
@@ -111,11 +114,40 @@ result := EvaluateFeature(license, "cloud", time.Now().UTC())
 Activa, `Reason` es `active` (antes de `until`) o `grace` (en su tolerancia).
 
 - Una licencia `"1.0"` no trae condiciones: `cloud` queda inactiva (`without_terms`).
-- Un problema dentro de `feature_terms` no rechaza la licencia: solo deja inactiva la función (§4).
-- `source` (`plan` o `addon`) es informativo: no cambia la decisión (§4.1).
 - La nube pregunta solo por `cloud` e ignora las demás claves de `features`.
+- Los límites son exclusivos: la licencia está vigente mientras `ahora < expires_at` y en tolerancia mientras `ahora < expires_at + grace_days × 86 400 s`; la función, mientras `ahora < until + grace_days × 86 400 s`. En el instante exacto del límite ya no.
 
 Para probarlo, los casos de `feature_cases` de `vectors.json` traen el instante exacto (`now`, que en la nube es la hora de su servidor) y el resultado esperado de cada condición.
+
+### 4.1 La condición bien formada (condición 3)
+
+La condición de `cloud` en `feature_terms` está bien formada **solo** si es un objeto con **exactamente** estos tres campos (§4.1):
+
+| Campo | Bien formado | Mal formado (ejemplos de los casos) |
+| --- | --- | --- |
+| `source` | Texto JSON **no vacío**, con cualquier valor | `""`; `1` (no es texto); que falte |
+| `until` | Instante de la §3: `AAAA-MM-DDThh:mm:ss`, de 0 a 9 decimales, terminado en `Z` y con una fecha que existe | `"2026-12-16T00:30:00.000000-06:00"` (con desfase); `null`; `"2026-02-30T06:30:00.000000Z"` |
+| `grace_days` | Número entero JSON de 0 a 30 | `31`; `-1`; `"5"` (texto) |
+
+- **Ni uno más ni uno menos:** un campo de más (por ejemplo, `price`) o uno de menos la dejan mal formada. Es la regla propia de las condiciones; en el resto de la licencia los campos desconocidos se ignoran (§4).
+- Mal formada, la función queda **inactiva** (`malformed_terms`), pero **la licencia se acepta**: un problema dentro de `feature_terms` nunca la rechaza (§4). Sí la rechazan por completo: que falte `feature_terms` en una licencia 1.1, que no sea un objeto, o un valor de `features` distinto de `true` (casos de `feature_negative_licenses`).
+- **Una `source` desconocida no apaga la función** (§4 y §4.1, C1). El servidor solo firma `plan` o `addon`, pero la nube acepta cualquier texto no vacío y evalúa igual: así, un origen nuevo en una versión futura no apaga la función en una nube anterior. `source` es informativo: nunca cambia la decisión.
+- Un texto de solo espacios no está vacío: es una `source` válida.
+- `license.schema.json` describe lo mismo para `source` (texto no vacío). Lo que dice de los demás campos es lo que firma el servidor.
+
+### 4.2 Sin el verificador de Go
+
+Si la nube no usa Go, implementa los mismos pasos, en este orden, y pruébalos con **todos** los casos de la sección 8. Cada paso que falla rechaza la licencia, salvo los de la condición de la función (paso 9), que solo la dejan inactiva.
+
+1. **Tres segmentos** separados por `.`, cada uno en base64url sin relleno y **canónico** (al volver a codificarlo da el mismo texto). La firma decodificada mide 64 bytes.
+2. **Encabezado idéntico, byte por byte,** a `{"alg":"EdDSA","kid":"<kid>","typ":"adelpos-lic+jws"}`: esos tres campos, en ese orden y sin espacios. Con otro `typ` (por ejemplo, el de un desbloqueo) se rechaza.
+3. **Llave de confianza:** el `kid` está entre las llaves públicas **del entorno de la nube** (sección 2).
+4. **Firma Ed25519** válida, con esa llave, sobre el texto `segmento1.segmento2` tal como llegó.
+5. **Contenido** (§4): un objeto JSON con todos los campos obligatorios, cada uno con su tipo y su formato (`license.schema.json` los describe; además, los instantes deben ser fechas que existen). Una `schema_version` que no empieza con `1.` es incompatible; `product_id` es `adel_pos`. Los campos desconocidos del contenido se ignoran, y también las claves de `features` que la nube no conoce. En una licencia 1.1, `feature_terms` es un objeto; en una 1.0 se trata como `{}`.
+6. **Entorno:** `environment` es el de la llave que firmó.
+7. **Destinatario:** `server_id` e `installation_public_key` son exactamente los de la instalación vinculada.
+8. **Revisión:** no menor que la guardada para ese `license_id`; si es igual, idéntica byte por byte (sección 3).
+9. **`cloud`**, con `ahora` = la hora del servidor de la nube: (1) `license_status` es `active`; (2) la licencia está vigente o en tolerancia (una perpetua, con `expires_at` `null`, siempre está vigente); (3) `features.cloud` es `true` y `feature_terms.cloud` existe y está bien formada (sección 4.1); (4) `ahora < until + grace_days × 86 400 s`. Si algo de esto no se cumple, la función está inactiva, con el motivo de la tabla de arriba.
 
 ---
 
@@ -170,6 +202,7 @@ Por la misma razón, la nube conoce una revocación o una transferencia solo cua
 | Casos | Qué comprueban en la nube |
 | --- | --- |
 | `feature_cases` | La regla de «función activa» en instantes exactos: activa, en tolerancia, vencida, licencia vencida o revocada con `cloud` vigente, claves sin pareja y condiciones mal formadas |
+| Las licencias `cloud-source-unknown`, `cloud-source-empty`, `cloud-terms-extra-field` y `cloud-grace-out-of-range` de `feature_edge_licenses` | El problema en la condición de `cloud` misma: con una `source` desconocida la función sigue activa; con una `source` vacía, un campo de más o `grace_days` fuera de rango queda inactiva, y la licencia se acepta |
 | `feature_licenses`, `feature_edge_licenses` y `feature_negative_licenses` | Qué licencias 1.1 se aceptan y cuáles se rechazan por completo |
 | `negative_licenses` | `kid` desconocido, llave de prueba presentada como de producción, entorno distinto, otra instalación, otro producto, revisión menor |
 | `revision_cases` | La revisión que nunca retrocede, incluidas las de una transferencia |

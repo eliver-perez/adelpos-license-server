@@ -47,20 +47,20 @@ timedatectl show -p NTPSynchronized
 
 Necesitas:
 
-- el repositorio en un **remoto privado** (por ejemplo, GitHub) con la rama `main` y la etiqueta de la versión, **`v1.1.0`**, ya subidas;
+- el repositorio en un **remoto privado** (por ejemplo, GitHub) con la rama `main` y la etiqueta de la versión, **`v1.1.1`**, ya subidas;
 - acceso a la configuración del repositorio para agregar una **llave de despliegue de solo lectura** (paso 3).
 
 **Antes de clonar, sube la rama y la etiqueta.** `git push origin main` sube la rama, pero **no** sus etiquetas: la etiqueta se sube aparte. En **tu computadora** (no en el VPS), dentro de la carpeta del repositorio:
 
 ```sh
 git push origin main
-git push origin v1.1.0
+git push origin v1.1.1
 git ls-remote --tags origin
 ```
 
-**Debes ver:** en la lista del último comando, una línea que termina en `refs/tags/v1.1.0`. Si la etiqueta es anotada, aparece además otra que termina en `refs/tags/v1.1.0^{}`: es la misma etiqueta.
+**Debes ver:** en la lista del último comando, una línea que termina en `refs/tags/v1.1.1`. Si la etiqueta es anotada, aparece además otra que termina en `refs/tags/v1.1.1^{}`: es la misma etiqueta.
 
-**Si falla:** `error: src refspec v1.1.0 does not match any` quiere decir que la etiqueta no existe en tu computadora (compruébalo con `git tag -l v1.1.0`). Si `git ls-remote` no muestra `refs/tags/v1.1.0`, la etiqueta no llegó al remoto: repite `git push origin v1.1.0`.
+**Si falla:** `error: src refspec v1.1.1 does not match any` quiere decir que la etiqueta no existe en tu computadora (compruébalo con `git tag -l v1.1.1`). Si `git ls-remote` no muestra `refs/tags/v1.1.1`, la etiqueta no llegó al remoto: repite `git push origin v1.1.1`.
 
 ### 1.3 Extensiones de PHP y herramientas
 
@@ -160,25 +160,25 @@ sudo ssh -T github-adelpos-license
 
 ### 3.2 Clonar en la etiqueta
 
-Antes, comprueba que la rama y la etiqueta `v1.1.0` ya están en el remoto (paso 1.2).
+Antes, comprueba que la rama y la etiqueta `v1.1.1` ya están en el remoto (paso 1.2).
 
 ```sh
 sudo git clone git@github-adelpos-license:PROPIETARIO/REPOSITORIO.git /srv/adelpos-license/app
-sudo git -C /srv/adelpos-license/app tag -l v1.1.0
-sudo git -C /srv/adelpos-license/app checkout --detach v1.1.0
+sudo git -C /srv/adelpos-license/app tag -l v1.1.1
+sudo git -C /srv/adelpos-license/app checkout --detach v1.1.1
 sudo git -C /srv/adelpos-license/app describe --tags
 ```
 
-**Debes ver:** `v1.1.0` después de `tag -l` y otra vez después de `describe --tags`. Se despliegan **etiquetas**, nunca la rama `main`.
+**Debes ver:** `v1.1.1` después de `tag -l` y otra vez después de `describe --tags`. Se despliegan **etiquetas**, nunca la rama `main`.
 
-**Si falla:** `tag -l` no imprime nada, o el cambio de etiqueta dice `fatal: git checkout: --detach does not take a path argument 'v1.1.0'` (o algo parecido). Las dos cosas quieren decir que **la etiqueta no está en el clon**: no se subió al remoto, o se subió después de clonar. Súbela desde tu computadora (paso 1.2) y tráela al clon:
+**Si falla:** `tag -l` no imprime nada, o el cambio de etiqueta dice `fatal: git checkout: --detach does not take a path argument 'v1.1.1'` (o algo parecido). Las dos cosas quieren decir que **la etiqueta no está en el clon**: no se subió al remoto, o se subió después de clonar. Súbela desde tu computadora (paso 1.2) y tráela al clon:
 
 ```sh
 sudo git -C /srv/adelpos-license/app fetch --tags
-sudo git -C /srv/adelpos-license/app tag -l v1.1.0
+sudo git -C /srv/adelpos-license/app tag -l v1.1.1
 ```
 
-Cuando `tag -l` muestre `v1.1.0`, repite `checkout --detach v1.1.0` y `describe --tags`.
+Cuando `tag -l` muestre `v1.1.1`, repite `checkout --detach v1.1.1` y `describe --tags`.
 
 ### 3.3 Dependencias de producción
 
@@ -759,9 +759,9 @@ Después, en tu navegador:
 
 ## 14. Actualizar a una versión nueva
 
-Una actualización cambia el clon a otra **etiqueta**, sin cambiar de ruta: el código sigue en `/srv/adelpos-license/app` y la configuración, las llaves y los respaldos en `/srv/adelpos-license/shared` y `/srv/adelpos-license/backup`. Esta sección es el paso concreto de **`v1.0.0` a `v1.1.0`**. Para una versión posterior, el orden es el mismo; cambian la etiqueta, la lista de migraciones y los archivos de `deploy/` que haya que reinstalar.
+Una actualización cambia el clon a otra **etiqueta**, sin cambiar de ruta: el código sigue en `/srv/adelpos-license/app` y la configuración, las llaves y los respaldos en `/srv/adelpos-license/shared` y `/srv/adelpos-license/backup`. Esta sección es el paso concreto de **`v1.0.0` a `v1.1.1`**, **en un solo paso**: `licensing.sicrat.com` sigue en `v1.0.0` y nunca tuvo la `v1.1.0`, que no hace falta instalar antes. Para una versión posterior, el orden es el mismo; cambian la etiqueta, la lista de migraciones y los archivos de `deploy/` que haya que reinstalar.
 
-**Qué trae la 1.1.0.** El contrato V1.1: las licencias nuevas se firman con `schema_version: "1.1"`, con ADEL POS Cloud (`cloud`) y sus condiciones (`feature_terms`); el desbloqueo de hora (`.unlock`); `server_time` en el desafío; la corrección G-1 (`409 REQUEST_CONFLICT`); y las correcciones del primer despliegue. Las licencias ya instaladas siguen valiendo, y una versión de AD-EL POS que solo conoce la 1.0 acepta las nuevas (contrato, Anexo B).
+**Qué trae la 1.1.1.** Todo lo de la 1.1.0, que el VPS no tiene todavía: el contrato V1.1, con las licencias nuevas firmadas con `schema_version: "1.1"`, ADEL POS Cloud (`cloud`) y sus condiciones (`feature_terms`); el desbloqueo de hora (`.unlock`); `server_time` en el desafío; la corrección G-1 (`409 REQUEST_CONFLICT`); y las correcciones del primer despliegue. Y lo de la 1.1.1: el contrato con su revisión editorial (Anexo C), dos reglas del agregado ADEL POS Cloud (su fecha de pago y que no se vende mientras la licencia la conserve por plan) y el esquema y el verificador de referencia con la condición bien formada. El formato firmado y la API no cambian respecto de la 1.1.0. Las licencias ya instaladas siguen valiendo, y una versión de AD-EL POS que solo conoce la 1.0 acepta las nuevas (contrato, Anexo B).
 
 **Mientras dura**, el aviso de mantenimiento hace que el panel y la API respondan 503 (la API, con el JSON del contrato). Las licencias ya instaladas siguen funcionando sin internet: AD-EL POS trata `TEMPORARY_UNAVAILABLE` como una falla temporal.
 
@@ -773,11 +773,11 @@ En **tu computadora** (no en el VPS), dentro de la carpeta del repositorio, como
 
 ```sh
 git push origin main
-git push origin v1.1.0
+git push origin v1.1.1
 git ls-remote --tags origin
 ```
 
-**Debes ver:** una línea que termina en `refs/tags/v1.1.0` (y, si la etiqueta es anotada, otra en `refs/tags/v1.1.0^{}`).
+**Debes ver:** una línea que termina en `refs/tags/v1.1.1` (y, si la etiqueta es anotada, otra en `refs/tags/v1.1.1^{}`).
 
 **Si falla:** ver «Si falla» del paso 1.2.
 
@@ -832,17 +832,17 @@ En la versión 1.0.0 se ven en el detalle de cada licencia, en «Módulos autori
 
 ```sh
 sudo git -C /srv/adelpos-license/app fetch --tags
-sudo git -C /srv/adelpos-license/app tag -l v1.1.0
+sudo git -C /srv/adelpos-license/app tag -l v1.1.1
 sudo git -C /srv/adelpos-license/app status --short
-sudo git -C /srv/adelpos-license/app checkout --detach v1.1.0
+sudo git -C /srv/adelpos-license/app checkout --detach v1.1.1
 sudo git -C /srv/adelpos-license/app describe --tags
 ```
 
-**Debes ver:** `v1.1.0` después de `tag -l`; **nada** después de `status --short` (el clon no tiene cambios locales); y otra vez `v1.1.0` después de `describe --tags`.
+**Debes ver:** `v1.1.1` después de `tag -l`; **nada** después de `status --short` (el clon no tiene cambios locales); y otra vez `v1.1.1` después de `describe --tags`.
 
 **Si falla:**
 
-- `tag -l` no imprime nada, o el cambio de etiqueta dice `fatal: git checkout: --detach does not take a path argument 'v1.1.0'`: **la etiqueta no está en el clon** (paso 3.2). Súbela desde tu computadora (paso 14.1) y repite `fetch --tags`.
+- `tag -l` no imprime nada, o el cambio de etiqueta dice `fatal: git checkout: --detach does not take a path argument 'v1.1.1'`: **la etiqueta no está en el clon** (paso 3.2). Súbela desde tu computadora (paso 14.1) y repite `fetch --tags`.
 - `status --short` imprime archivos: alguien cambió el código dentro del VPS. No sigas ni los descartes sin revisarlos (`sudo git -C /srv/adelpos-license/app diff`).
 
 ### 14.6 Dependencias
@@ -900,7 +900,7 @@ sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/c
 **Si falla:**
 
 - «MySQL rechazó la contraseña que escribiste para la cuenta de --user…»: la migración no empezó. Repite el comando con la contraseña de `adelpos_license_migrate`.
-- «Migración incompleta o modificada», o cualquier otro error **después** de una línea `Aplicada`: la base quedó a medias. No intentes arreglarla a mano: ve a «Volver a la versión anterior» (paso 14.10).
+- «Migración incompleta o modificada», o cualquier otro error **después** de una línea `Aplicada`: la base quedó a medias. No intentes arreglarla a mano: ve a «Volver a la versión anterior» (paso 14.11).
 - `preflight` dice «permisos de modificación excesivos»: paso 6, «Si falla».
 
 ### 14.8 Archivos de `deploy/`
@@ -908,10 +908,10 @@ sudo -u adelpos-license env ADELPOS_LICENSE_CONFIG=/srv/adelpos-license/shared/c
 Comprueba si la versión nueva cambió algún archivo de instalación (el sitio de Nginx, el pool de PHP-FPM o la tarea diaria):
 
 ```sh
-sudo git -C /srv/adelpos-license/app diff --stat v1.0.0 v1.1.0 -- deploy/
+sudo git -C /srv/adelpos-license/app diff --stat v1.0.0 v1.1.1 -- deploy/
 ```
 
-**Debes ver: nada.** De `v1.0.0` a `v1.1.0` no cambió ningún archivo de `deploy/` (se comprobó al preparar la versión): **no hay nada que reinstalar**.
+**Debes ver: nada.** De `v1.0.0` a `v1.1.1` no cambió ningún archivo de `deploy/` (se comprobó al preparar la versión): **no hay nada que reinstalar**.
 
 **Si imprime algún archivo**, reinstala solo ese, como en su paso, y comprueba antes de recargar:
 
@@ -944,11 +944,26 @@ El resumen termina con `0 errores. No se modificó nada.`; por ejemplo, `Resumen
 **Si falla:**
 
 - «Versión de la licencia firmada» da **Advertencia** («la firmó un código distinto del instalado»): PHP-FPM siguió con la 1.0.0 después de la actualización. Recárgalo (`sudo systemctl reload php8.3-fpm`); la advertencia desaparece con la siguiente firma.
-- Cualquier **Error**: dice qué hacer. Si no se resuelve, vuelve a poner el aviso (`sudo touch /srv/adelpos-license/shared/maintenance.flag`) y sigue el paso 14.10.
+- Cualquier **Error**: dice qué hacer. Si no se resuelve, vuelve a poner el aviso (`sudo touch /srv/adelpos-license/shared/maintenance.flag`) y sigue el paso 14.11.
 
-**Después, en el panel:** al empezar, ningún plan incluye ADEL POS Cloud y el precio del agregado está vacío. Configúralos cuando lo decidas (`docs/PANEL.md`).
+### 14.10 Configurar ADEL POS Cloud en el panel
 
-### 14.10 Volver a la versión anterior
+Después de actualizar, **ningún plan incluye ADEL POS Cloud y el precio del agregado está vacío** (migración `011`): nada cambia en las licencias hasta que lo configures. Hazlo cuando lo decidas, con el sitio ya abierto, desde el panel y como **superadministrador** (`docs/PANEL.md`, sección 3.8).
+
+1. **Planes que la incluyen.** En **Planes**, abre cada plan que deba incluir la nube y marca **«Incluye ADEL POS Cloud»** (bloque 04). En el bloque 05 elige a qué licencias aplica:
+   - **«Solo a licencias nuevas»** (la opción preseleccionada): la reciben las licencias que se emitan o se activen con ese plan, y las existentes en su renovación siguiente;
+   - **«También a las existentes que siguen este plan»**: la reciben ahora las suscripciones y pruebas no personalizadas de ese plan, vigentes o en tolerancia, con una revisión firmada para cada computadora activa.
+
+   Pulsa **Guardar plan**. **Debes ver:** «Plan guardado. Licencias actualizadas: N. Revisiones firmadas: M.»: con «Solo a licencias nuevas», los dos en 0; con las existentes, cuántas licencias la recibieron y cuántas revisiones se firmaron (una por computadora activa). En el catálogo, la columna **ADEL POS Cloud** dice «Incluida» en ese plan. Una perpetua nunca la recibe por plan: solo como agregado (contrato §11.5).
+2. **Precio del agregado.** En **Planes**, debajo del catálogo, en el bloque **«Agregado ADEL POS Cloud»**, escribe el precio mensual en MXN (uno solo, para todos los planes) y pulsa **Guardar precio**. **Debes ver:** «Precio del agregado guardado. Queda en la auditoría.» y el precio con dos decimales. Si lo dejas vacío, el monto del agregado se escribe a mano al cobrar.
+
+**Si falla:**
+
+- No aparecen la casilla ni el bloque del precio, o el panel responde que no tienes permiso: entra con una cuenta de **superadministrador**.
+- «Otro administrador cambió… mientras lo editabas»: el panel muestra qué cambió; revisa y guarda otra vez.
+- Más adelante, **quitar la nube de un plan** que ya la da pide confirmar cuántas licencias la tienen y deja una alerta por licencia para avisar al cliente. Esas licencias la conservan hasta su vencimiento, y mientras tanto el agregado no se les vende (`OPERATIONS.md`, «ADEL POS Cloud»).
+
+### 14.11 Volver a la versión anterior
 
 Primero, con el aviso de mantenimiento puesto, mira si la base ya tiene cambios de la versión nueva:
 

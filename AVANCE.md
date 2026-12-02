@@ -4317,3 +4317,49 @@ Del recorrido completo de Playwright, en `var/screenshots/` (git lo ignora), con
 | `generate-fixtures.php --check` | Sin cambios después de generar |
 | `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos (340 archivos) |
 | Bases y usuarios `adelpos_license_test_*` | 0 y 0 |
+
+---
+
+## Etapa 7 · Fase 2 — Documentación
+
+Fecha: 2026-12-02. Estado: **cerrada**.
+
+**La `v1.1.0` nunca se instaló en el VPS.** `licensing.sicrat.com` sigue en `v1.0.0` (decisión 5 del propietario). La guía lo lleva **directo de `v1.0.0` a `v1.1.1`**; las instrucciones de la etapa 6 para pasar a la `v1.1.0` (E6-7) quedan sustituidas y no hay que seguirlas antes.
+
+### E7-2.1 Qué cambió
+
+| Documento | Cambio |
+| --- | --- |
+| `DEPLOY_UBUNTU_24_04.md` | La instalación inicial (pasos 1.2 y 3.2) y la sección 14 usan la etiqueta `v1.1.1`. La sección 14 dice que el paso es directo desde `v1.0.0` y qué trae la versión. En orden: 14.1 subir la rama y la etiqueta; 14.2 versión actual y aviso de mantenimiento (503); 14.3 respaldo previo a mano, con su nombre anotado; 14.4 ningún módulo habilitado (debe dar 0); 14.5 `fetch --tags` y cambio de etiqueta; 14.6 Composer; 14.7 las tres migraciones nuevas (`010` a `012`, nada más), con `migrate.php` en un comando aparte porque pide contraseña, después `grants.php` y `preflight --require-signer`; 14.8 `deploy/` (sin cambios desde `v1.0.0`); 14.9 recarga de PHP-FPM, quitar el aviso, `verify-deployment.php` y arrancar la tarea diaria; **14.10, nuevo:** configurar en el panel los planes con ADEL POS Cloud y el precio del agregado; 14.11 el paso atrás. Cada paso con lo que se debe ver y qué hacer si falla |
+| `docs/INTEGRACION_CLOUD.md` | La revisión editorial (Anexo C) y lo que la nube puede hacer con el contrato y la guía sin preguntar; el verificador de la `v1.1.1`; los límites exclusivos; **4.1** la condición bien formada (cada campo con ejemplos de los casos, un campo de más, la `source` desconocida que no apaga la función, solo espacios, qué sí rechaza la licencia); **4.2** los nueve pasos de la verificación sin Go; y las cuatro licencias nuevas en «Qué probar» |
+| `docs/INTEGRACION_ADEL_POS.md` | La revisión editorial; la etiqueta `v1.1.1` y por qué cambiar el verificador copiado de la `v1.1.0`; la condición bien formada en la regla de «función activa» y los casos nuevos; la excepción C8 del código comercial (`400 INVALID_REQUEST`) |
+| `OPERATIONS.md` | En «Cobrar el agregado»: la fecha de pago del agregado (y que, al revés, sí limita la de la licencia) y que el agregado no se vende mientras la licencia conserve la función por plan, con el motivo que muestra el panel |
+| `docs/PANEL.md` | En la sección 3.8: cuándo no se ofrece «Activar agregado», el motivo nuevo y los límites de la fecha de pago |
+| `tests/Unit/DeployGuideTest.php` | La etiqueta `v1.1.1`, el paso atrás como 14.11 y una prueba nueva: el paso directo desde `v1.0.0`, y los textos del paso 14.10 son los de las plantillas del panel |
+| `tests/Unit/IntegrationGuidesTest.php` | Las dos guías citan el verificador de la `v1.1.1` y la revisión editorial |
+
+### E7-2.2 Reglas comprobadas quitándolas una a la vez
+
+Se quitaron **10 reglas**, todas detectadas. Una al principio no lo estaba: «solo el superadministrador» del paso 14.10, porque la palabra también aparece en su «Si falla»; la prueba ahora exige la frase del paso.
+
+| Regla | Detectada por |
+| --- | --- |
+| De `v1.0.0` a `v1.1.1` en un solo paso | `DeployGuideTest::testTheUpdateGoesStraightFromVersion100AndConfiguresTheCloudInThePanel` |
+| El VPS nunca tuvo la `v1.1.0` | La misma |
+| Se cambia a la etiqueta `v1.1.1` | La misma y `testTheUpdateBacksUpChecksTheModulesAndCanGoBack` |
+| 14.10: el precio del agregado con el texto del panel | `testTheUpdateGoesStraight…` |
+| 14.10: los textos citados existen en las plantillas | La misma (se cambió la plantilla) |
+| 14.10: como superadministrador | La misma, reforzada |
+| El paso atrás va después de configurar la nube | Las dos de la sección 14 |
+| Las guías citan el verificador de la `v1.1.1` | `IntegrationGuidesTest::testBothGuidesReferToTheContractInForce` |
+| Las guías nombran la revisión editorial | La misma |
+| La guía de AD-EL POS dice el número de casos de funciones | `IntegrationGuidesTest::testTheCasesTheGuidesNameExistWithTheirCounts` |
+
+### E7-2.3 Resultado
+
+| Comprobación | Resultado |
+| --- | --- |
+| PHPUnit, **PHP 8.3.36** | **636 pruebas, 38 587 aserciones**, todas OK (4 min 42 s). Una prueba nueva, de la guía de despliegue |
+| Playwright | No aplica: el panel no cambió |
+| `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos (340 archivos) |
+| Bases y usuarios `adelpos_license_test_*` | 0 y 0 |
