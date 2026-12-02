@@ -2,7 +2,7 @@
 
 Cómo configurar, operar, respaldar y verificar el servidor. La instalación paso a paso en Ubuntu 24.04 está en [DEPLOY_UBUNTU_24_04.md](DEPLOY_UBUNTU_24_04.md); las decisiones, en [DECISIONS.md](DECISIONS.md); el contrato con AD-EL POS, en [docs/CONTRATO_LICENCIAS_ADEL_POS.md](docs/CONTRATO_LICENCIAS_ADEL_POS.md).
 
-> **Estado: etapa 6 cerrada, versión 1.1.0.** El servidor cumple el contrato V1.1 completo, administra el ciclo comercial, las transferencias, las alertas, ADEL POS Cloud y los desbloqueos de hora, y tiene su panel definitivo ([docs/PANEL.md](docs/PANEL.md)). Lo que queda para después está en [ARCHITECTURE.md](ARCHITECTURE.md), sección 15.
+> **Estado: etapa 7 cerrada, versión 1.1.1.** El servidor cumple el contrato V1.1 completo, con su revisión editorial (Anexo C), administra el ciclo comercial, las transferencias, las alertas, ADEL POS Cloud y los desbloqueos de hora, y tiene su panel definitivo ([docs/PANEL.md](docs/PANEL.md)). Lo que queda para después está en [ARCHITECTURE.md](ARCHITECTURE.md), sección 16.
 
 ## 1. Requisitos
 

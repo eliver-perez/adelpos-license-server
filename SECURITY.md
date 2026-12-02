@@ -1,6 +1,6 @@
 # Seguridad
 
-Controles de seguridad del servidor de licencias de AD-EL POS tal como están implementados al cerrar la etapa 6, en la versión **1.1.0**. El protocolo es el del [contrato de licencias](docs/CONTRATO_LICENCIAS_ADEL_POS.md) V1.1. Las decisiones están en [DECISIONS.md](DECISIONS.md).
+Controles de seguridad del servidor de licencias de AD-EL POS tal como están implementados al cerrar la etapa 7, en la versión **1.1.1**. El protocolo es el del [contrato de licencias](docs/CONTRATO_LICENCIAS_ADEL_POS.md) V1.1, con su revisión editorial (Anexo C), que no cambia el formato firmado ni la API. Las decisiones están en [DECISIONS.md](DECISIONS.md).
 
 ## 1. Modelo de amenazas
 

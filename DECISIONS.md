@@ -913,3 +913,13 @@ Son del 2026-12-01 y el 2026-12-02 y están al inicio de la especificación de l
 | 3 | **`docs/INTEGRACION_CLOUD.md`** tiene dos subsecciones nuevas: 4.1, la condición bien formada (tabla de cada campo con ejemplos de los casos, `source` desconocida, solo espacios) y 4.2, los nueve pasos de la verificación sin el verificador de Go. Pide expresamente el verificador de la `v1.1.1`, porque el de la `v1.1.0` aceptaba una `source` vacía. | Especificación: la guía, con el contrato, debe bastar para implementar la verificación sin preguntar nada. |
 | 4 | **`docs/INTEGRACION_ADEL_POS.md`** recibe las mismas precisiones de la §4.1 y la excepción C8 del código comercial, con la nota de que el servidor cuenta los 256 en bytes UTF-8 (DECISIONS, sección 22, Fase 0, n.º 4). | Especificación, Fase 2. |
 | 5 | **Los documentos generales** (`README.md`, `ARCHITECTURE.md`, `SCHEMA.md`, `SECURITY.md`, `TEST_PLAN.md` y el estado de `OPERATIONS.md`) pasan a la 1.1.1 en el cierre, como en la etapa 6. | Describen la versión cerrada. |
+
+### Fase 3 — Cierre
+
+| # | Decisión | Motivo |
+| --- | --- | --- |
+| 1 | **Los documentos generales describen la versión 1.1.1** y el contrato V1.1 con su revisión editorial: el estado de `README.md`, `ARCHITECTURE.md` (sección 15 nueva, «Revisión editorial del contrato y versión 1.1.1»; «Pendiente para después» pasa a la 16), `SECURITY.md`, `OPERATIONS.md` y `TEST_PLAN.md`. `SCHEMA.md` no cambia: no hay migraciones nuevas. | Describen la versión cerrada. |
+| 2 | **`TEST_PLAN.md` lista ahora todas las pruebas**, también las de la etapa 6 que no estaban en sus tablas (`CloudChargeTest`, `CloudEntitlementTest`, `UnlockContentTest`, `IntegrationGuidesTest`, `LegacyVerifierCompatibilityTest`, `CloudCommerceTest`, `TimeUnlockTest`, `ConsoleCommandsTest`, `cloud-panel.cjs` y `unlock-panel.cjs`) y la nueva `CloudStateTest`. | Al revisar el plan para el cierre faltaban once archivos. |
+| 3 | **La tabla de consultas de la etapa 6 (AVANCE, E6-8.5) tiene una columna nueva con su resolución**, sin cambiar el texto original: 3 resueltas en el contrato (C1, C3 y C8), 2 cambiadas en el código por las decisiones 2 y 3 (la n.º 10 y la n.º 11) y 15 aprobadas como estaban. | Lo pide la especificación: «la tabla E6-8.5 con su resolución». |
+| 4 | **La etiqueta `v1.1.1` es anotada**, como `v1.0.0` y `v1.1.0`, en el commit del cierre. No se sube nada al remoto. | Decisión 7 del propietario. |
+| 5 | **El MySQL de pruebas** (el mismo `mysqld` 8.0.46 como proceso del usuario, en el puerto 3307) se detiene al terminar, y su carpeta temporal se borra. | Lo pidió el propietario al empezar la etapa. |

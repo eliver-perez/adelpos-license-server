@@ -1,6 +1,6 @@
 # Arquitectura del servidor de licencias de AD-EL POS
 
-Este documento describe el código tal como queda al cerrar la etapa 6, en la versión **1.1.0** (contrato V1.1). Todo lo que el servidor firma, recibe y devuelve sigue el contrato [docs/CONTRATO_LICENCIAS_ADEL_POS.md](docs/CONTRATO_LICENCIAS_ADEL_POS.md), cuya forma exacta está en [contracts/v1/](contracts/v1/README.md). Lo que queda para después está en la sección 14.
+Este documento describe el código tal como queda al cerrar la etapa 7, en la versión **1.1.1** (contrato V1.1 con su revisión editorial). Todo lo que el servidor firma, recibe y devuelve sigue el contrato [docs/CONTRATO_LICENCIAS_ADEL_POS.md](docs/CONTRATO_LICENCIAS_ADEL_POS.md), cuya forma exacta está en [contracts/v1/](contracts/v1/README.md). Lo que queda para después está en la sección 16.
 
 ## 1. Límites del sistema
 
@@ -217,17 +217,30 @@ Reglas comunes:
 | Compatibilidad | `tests/Unit/LegacyVerifierCompatibilityTest.php` | El verificador de la etiqueta `v1.0.0` acepta todas las licencias 1.1 de los archivos de prueba y rechaza los mismos casos por el mismo motivo |
 | Correcciones del primer despliegue | `ActivationService`, `OfflineService`, `bin/configure.php`, `bin/console.php` | G-1 (`409 REQUEST_CONFLICT` antes de verificar la prueba), `server_time` del desafío, la solicitud sin internet repetida, la prueba de conexión al configurar y los mensajes de la consola. Un formulario con versión que llega tarde muestra qué cambió (`Problem::stale`) |
 
-Las migraciones `010` a `012` agregan lo anterior sin tocar las publicadas; la sección 14 de [DEPLOY_UBUNTU_24_04.md](DEPLOY_UBUNTU_24_04.md) lleva el VPS de `v1.0.0` a `v1.1.0`.
+Las migraciones `010` a `012` agregan lo anterior sin tocar las publicadas; la sección 14 de [DEPLOY_UBUNTU_24_04.md](DEPLOY_UBUNTU_24_04.md) lleva el VPS de `v1.0.0` a `v1.1.1` en un solo paso.
 
-## 15. Pendiente para después
+## 15. Revisión editorial del contrato y versión 1.1.1 (etapa 7)
+
+El contrato sigue siendo la V1.1 y el formato firmado y la API no cambian: las licencias siguen firmando `schema_version: "1.1"`. Su Anexo C (C1 a C10) corrige textos y precisa reglas; lo que tocó el código:
+
+| Pieza | Dónde | Qué hace |
+| --- | --- | --- |
+| Venta del agregado mientras la licencia conserva la función por plan (C4) | `Domain\CloudState::keptByPlanUntil` y `keptByPlanReason`, `CloudService::planAddon`, `templates/license-section-cloud.php` | Con `cloud` por plan y un plan que ya no la incluye, el agregado no se activa ni se cobra antes del `until`, ni con una fecha de pago anterior a él. El panel no muestra esas acciones y da el mismo motivo que el servidor |
+| Fecha de pago del agregado (C5) y de la licencia (C7) | `Payments::addonPaidAt` y `Payments::paidAt` | La del agregado: no futura, ni anterior a la primera activación, ni al último pago del agregado; los pagos de la licencia no la limitan. La de la licencia sigue limitada por los pagos de cualquier concepto |
+| Condición bien formada (C1 y C2) | `contracts/v1/license.schema.json`, `contracts/v1/verify/features.go` y los archivos de prueba | El esquema admite cualquier `source` de texto no vacío (el servidor sigue firmando solo `plan` o `addon`); el verificador deja mal formada una `source` vacía; cuatro licencias nuevas con el problema en la condición de `cloud` |
+
+No hay migraciones nuevas.
+
+## 16. Pendiente para después
 
 No quedan marcas `PENDIENTE` en el código.
 
 | Parte | Cómo queda | Cuándo |
 | --- | --- | --- |
-| Despliegue en `licensing.sicrat.com` | La guía, su verificación y la actualización de `v1.0.0` a `v1.1.0` (sección 14 de la guía) están listas | Lo hace el propietario |
+| Despliegue en `licensing.sicrat.com` | La guía, su verificación y la actualización de `v1.0.0` a `v1.1.1` en un solo paso (sección 14 de la guía) están listas | Lo hace el propietario |
 | Producción | Llaves de producción y dominio definitivo: otro servidor, con otra base y otras llaves (contrato §3) | Sin etapa asignada |
 | Integración en AD-EL POS | Guía de orientación y archivos del contrato | Etapa de integración de AD-EL POS |
 | Avisos por correo y a los clientes por cambios del catálogo; pasarela de pagos, facturación e impuestos | Fuera de V1.1 | Sin etapa asignada |
 | Desbloqueo de hora en línea, reembolsos y consulta directa de ADEL POS Cloud al servidor | Fuera de V1.1 (contrato §15) | Sin etapa asignada |
-| Contrato | V1.1, compatible con la 1.0; dos detalles de texto para la versión siguiente (§4 y §4.1 sobre una `source` desconocida; §9.3 cita una §10.2 que no existe) | Consultas al propietario del cierre de la etapa 6 |
+| Contrato | V1.1 con su revisión editorial (Anexo C), compatible con la 1.0. Los detalles de texto de la etapa 6 y de la primera revisión de la etapa 7 quedaron corregidos | — |
+| Verificación en ADEL POS Cloud | Guía de orientación con la condición bien formada y los pasos sin Go | Proyecto ADEL POS Cloud |
