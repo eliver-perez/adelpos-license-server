@@ -1448,9 +1448,10 @@ $malformedTerms = [
 	'grace_31' => ['«grace_days» mayor que 30', array_replace($cloudTerm, ['grace_days' => 31]), 'malformed_terms'],
 	'grace_negativo' => ['«grace_days» negativo', array_replace($cloudTerm, ['grace_days' => -1]), 'malformed_terms'],
 	'grace_texto' => ['«grace_days» como texto', array_replace($cloudTerm, ['grace_days' => '5']), 'malformed_terms'],
-	// Decisión de la etapa 6: una «source» que no es texto es una condición mal formada; un texto
-	// desconocido no desactiva la función (§4.1).
+	// Contrato §4.1 (C1 y C2): una «source» que no es texto, o que está vacía, deja la condición mal formada; un
+	// texto desconocido no desactiva la función.
 	'source_numero' => ['«source» que no es texto', array_replace($cloudTerm, ['source' => 1]), 'malformed_terms'],
+	'source_vacia' => ['«source» vacía', array_replace($cloudTerm, ['source' => '']), 'malformed_terms'],
 	'source_otro_texto' => [
 		'«source» con un texto desconocido: no desactiva la función',
 		array_replace($cloudTerm, ['source' => 'promocion']),
@@ -1529,6 +1530,59 @@ $edgeContents = [
 				'features' => array_fill_keys(array_keys($malformedTerms), true),
 				'feature_terms' => array_map(fn(array $item): mixed => $item[1], $malformedTerms),
 			],
+		),
+	],
+	// Contrato §4.1 (C1 y C2, etapa 7): el problema está en la condición de «cloud» misma. Una «source»
+	// desconocida no la apaga; una vacía, un campo de más o «grace_days» fuera de rango la dejan inactiva, y la
+	// licencia se acepta igual. El verificador de v1.0.0 también las acepta.
+	'cloud-source-unknown' => [
+		'«cloud» con una «source» que el cliente no conoce: la función se evalúa igual y está activa.',
+		true,
+		array_replace(
+			$version11,
+			[
+				'license_id' => '10000000-0000-4000-8000-000000000117',
+				'activation_id' => '30000000-0000-4000-8000-000000000117',
+			],
+			$withCloud(array_replace($cloudTerm, ['source' => 'promocion'])),
+		),
+	],
+	'cloud-source-empty' => [
+		'«cloud» con «source» vacía: la condición está mal formada, la función queda inactiva y la licencia se acepta.',
+		false,
+		array_replace(
+			$version11,
+			[
+				'license_id' => '10000000-0000-4000-8000-000000000118',
+				'activation_id' => '30000000-0000-4000-8000-000000000118',
+			],
+			$withCloud(array_replace($cloudTerm, ['source' => ''])),
+		),
+	],
+	'cloud-terms-extra-field' => [
+		'«cloud» con un campo de más en su condición: la condición está mal formada, la función queda inactiva y la ' .
+		'licencia se acepta.',
+		false,
+		array_replace(
+			$version11,
+			[
+				'license_id' => '10000000-0000-4000-8000-000000000119',
+				'activation_id' => '30000000-0000-4000-8000-000000000119',
+			],
+			$withCloud($cloudTerm + ['price' => '300.00']),
+		),
+	],
+	'cloud-grace-out-of-range' => [
+		'«cloud» con «grace_days» de 31, fuera de 0 a 30: la condición está mal formada, la función queda inactiva y ' .
+		'la licencia se acepta.',
+		false,
+		array_replace(
+			$version11,
+			[
+				'license_id' => '10000000-0000-4000-8000-000000000120',
+				'activation_id' => '30000000-0000-4000-8000-000000000120',
+			],
+			$withCloud(array_replace($cloudTerm, ['grace_days' => 31])),
 		),
 	],
 ];
@@ -1769,6 +1823,18 @@ $featureCases = [
 ];
 foreach ($malformedTerms as $feature => [$description, , $reason]) {
 	$featureCases[] = $evaluation($description, 'malformed-terms', $feature, '2026-11-20T00:00:00.000000Z', $reason);
+}
+// La condición de «cloud» misma (etapa 7), en el mismo instante, dentro de su until.
+foreach (
+	[
+		'cloud-source-unknown' => ['«cloud» con una «source» desconocida', 'active'],
+		'cloud-source-empty' => ['«cloud» con «source» vacía', 'malformed_terms'],
+		'cloud-terms-extra-field' => ['«cloud» con un campo de más en su condición', 'malformed_terms'],
+		'cloud-grace-out-of-range' => ['«cloud» con «grace_days» fuera de rango', 'malformed_terms'],
+	]
+	as $license => [$description, $reason]
+) {
+	$featureCases[] = $evaluation($description, $license, 'cloud', '2026-11-20T00:00:00.000000Z', $reason);
 }
 
 // Compatibilidad (§13): el verificador de la etiqueta v1.0.0 acepta todas las licencias de las dos listas

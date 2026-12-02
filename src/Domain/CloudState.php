@@ -53,6 +53,34 @@ final class CloudState
 	}
 
 	/**
+	 * Hasta cuándo conserva la licencia ADEL POS Cloud por plan aunque su plan ya no la incluya (contrato §11.5,
+	 * C4): porque el plan dejó de incluirla en el catálogo, o porque la licencia cambió a un plan que no la incluye y
+	 * la conserva hasta su vencimiento pagado. Null si no es el caso. Antes de ese instante el agregado no se puede
+	 * activar ni cobrar, ni con una fecha de pago anterior a él.
+	 */
+	public static function keptByPlanUntil(array $license, bool $planIncludes): ?\DateTimeImmutable
+	{
+		if (($license['cloud_source'] ?? null) !== self::PLAN || $planIncludes) {
+			return null;
+		}
+		return LicenseState::instant($license['cloud_until']);
+	}
+
+	/**
+	 * Motivo por el que no se vende el agregado mientras tanto (contrato §11.5, C4). Es el mismo en el panel y en el
+	 * servidor, con el until en la zona del cliente y el formato de fechas del panel.
+	 */
+	public static function keptByPlanReason(\DateTimeImmutable $until, string $zone): string
+	{
+		$local = $until->setTimezone(new \DateTimeZone($zone));
+		return 'Incluida en el plan hasta el ' .
+			$local->format('d/m/Y · H:i') .
+			' ' .
+			$zone .
+			'; el agregado se puede activar después.';
+	}
+
+	/**
 	 * Próximo corte: con el agregado, su until (cuando toca el pago siguiente). Sin él, en una suscripción
 	 * activada, el corte siguiente de la licencia, que es hasta donde cobraría un primer pago proporcional; en una
 	 * perpetua no hay corte hasta el primer pago.

@@ -44,11 +44,58 @@ final class Payments
 	}
 
 	/**
-	 * Instante del pago. Llega como fecha y hora local del cliente («2026-11-16T10:30», la zona de
-	 * su ficha), o como instante UTC exacto cuando lo fija la pantalla de revisión. Vacío es ahora.
-	 * No puede ser posterior a este momento ni anterior al último pago registrado de la licencia.
+	 * Fecha de pago de una operación de la licencia (alta, renovación, conversión, cambio de plan o mantenimiento).
+	 * No puede ser posterior a este momento ni anterior al último pago registrado de la licencia, de cualquier
+	 * concepto, también los del agregado ADEL POS Cloud (contrato §5.3 y C7): una renovación tardía o un cambio de
+	 * plan pueden cambiar el día de corte con el que se calculó el agregado.
 	 */
 	public function paidAt(string $value, string $zone, ?string $licenseId): \DateTimeImmutable
+	{
+		$paidAt = $this->instant($value, $zone);
+		if ($licenseId !== null) {
+			$this->notBefore(
+				$paidAt,
+				'SELECT MAX(paid_at) FROM license_payments WHERE license_id=?',
+				$licenseId,
+				'La fecha de pago es anterior al último pago registrado de esta licencia',
+				$zone,
+			);
+		}
+		return $paidAt;
+	}
+
+	/**
+	 * Fecha de pago del agregado ADEL POS Cloud (contrato §11.5, C5). No puede ser posterior a este momento, ni
+	 * anterior a la activación de la licencia, ni anterior al último pago del agregado en esa licencia. Los pagos de
+	 * la licencia no la limitan. La activación es la primera: las fechas son de la licencia, no de la activación
+	 * (§5.2), y el agregado se conserva al transferir.
+	 */
+	public function addonPaidAt(string $value, string $zone, string $licenseId): \DateTimeImmutable
+	{
+		$paidAt = $this->instant($value, $zone);
+		$this->notBefore(
+			$paidAt,
+			'SELECT MIN(activated_at) FROM activations WHERE license_id=?',
+			$licenseId,
+			'La fecha de pago es anterior a la activación de la licencia',
+			$zone,
+		);
+		$this->notBefore(
+			$paidAt,
+			"SELECT MAX(paid_at) FROM license_payments WHERE license_id=? AND concept='cloud_addon'",
+			$licenseId,
+			'La fecha de pago es anterior al último pago del agregado ADEL POS Cloud de esta licencia',
+			$zone,
+		);
+		return $paidAt;
+	}
+
+	/**
+	 * Instante del pago. Llega como fecha y hora local del cliente («2026-11-16T10:30», la zona de
+	 * su ficha), o como instante UTC exacto cuando lo fija la pantalla de revisión. Vacío es ahora.
+	 * Nunca es posterior a este momento.
+	 */
+	private function instant(string $value, string $zone): \DateTimeImmutable
 	{
 		$now = $this->clock->now();
 		if ($value === '') {
@@ -63,19 +110,24 @@ final class Payments
 		if ($paidAt > $now) {
 			throw new Problem('La fecha de pago no puede ser posterior a este momento.');
 		}
-		if ($licenseId !== null) {
-			$last = $this->db
-				->execute('SELECT MAX(paid_at) FROM license_payments WHERE license_id=?', [$licenseId])
-				->fetchColumn();
-			if (is_string($last) && CalendarPeriod::sql($paidAt) < $last) {
-				throw new Problem(
-					'La fecha de pago es anterior al último pago registrado de esta licencia (' .
-						self::localText($last, $zone) .
-						').',
-				);
-			}
-		}
 		return $paidAt;
+	}
+
+	/**
+	 * Rechaza una fecha de pago anterior al instante que devuelve la consulta (un MIN o un MAX de la licencia), con
+	 * ese instante en la zona del cliente. Si la consulta no encuentra nada, no hay límite.
+	 */
+	private function notBefore(
+		\DateTimeImmutable $paidAt,
+		string $query,
+		string $licenseId,
+		string $message,
+		string $zone,
+	): void {
+		$limit = $this->db->execute($query, [$licenseId])->fetchColumn();
+		if (is_string($limit) && CalendarPeriod::sql($paidAt) < $limit) {
+			throw new Problem($message . ' (' . self::localText($limit, $zone) . ').');
+		}
 	}
 
 	/**

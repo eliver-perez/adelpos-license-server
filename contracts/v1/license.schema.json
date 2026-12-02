@@ -230,20 +230,21 @@
 			"maximum": 999
 		},
 		"feature_terms": {
-			"description": "Condiciones de las funciones (sección 4.1), como «clave: condición». Debe tener exactamente las mismas claves que «features», ni una más ni una menos. Un esquema JSON no puede comparar las claves de dos objetos: esa regla la comprueban el servidor al firmar y el cliente al evaluar cada función. Vacío ({}) si no hay funciones. Un cliente 1.1 no rechaza la licencia por un problema dentro de este objeto: solo deja inactiva esa función. Este esquema describe lo que firma el servidor.",
+			"description": "Condiciones de las funciones (sección 4.1), como «clave: condición». Debe tener exactamente las mismas claves que «features», ni una más ni una menos. Un esquema JSON no puede comparar las claves de dos objetos: esa regla la comprueban el servidor al firmar y el cliente al evaluar cada función. Vacío ({}) si no hay funciones. Un cliente 1.1 no rechaza la licencia por un problema dentro de este objeto: solo deja inactiva esa función. Este esquema describe lo que firma el servidor, salvo «source», que admite cualquier texto no vacío, como el cliente.",
 			"type": "object",
 			"propertyNames": { "$ref": "#/$defs/key" },
 			"additionalProperties": { "$ref": "#/$defs/feature_term" }
 		},
 		"feature_term": {
-			"description": "Condición de una función: exactamente «source», «until» y «grace_days», en ese orden. Una función está activa en «ahora» si la licencia es válida y «active», su estado temporal es vigente o tolerancia, la clave está en «features» y aquí con una condición bien formada, y ahora < until + grace_days × 86 400 s.",
+			"description": "Condición de una función. Está bien formada solo con exactamente «source» (texto no vacío), «until» (instante válido) y «grace_days» (entero de 0 a 30); el servidor los firma en ese orden. Una función está activa en «ahora» si la licencia es válida y «active», su estado temporal es vigente o tolerancia, la clave está en «features» y aquí con una condición bien formada, y ahora < until + grace_days × 86 400 s.",
 			"type": "object",
 			"additionalProperties": false,
 			"required": ["source", "until", "grace_days"],
 			"properties": {
 				"source": {
-					"description": "Origen, solo informativo: «plan» (la incluye el plan de la licencia) o «addon» (agregado mensual pagado aparte). Es lo que firma el servidor; un cliente acepta otros textos sin desactivar la función por eso.",
-					"enum": ["plan", "addon"]
+					"description": "Origen, solo informativo: no cambia cómo se evalúa la función. El servidor solo firma «plan» (la incluye el plan de la licencia) o «addon» (agregado mensual pagado aparte), pero esa es una regla del servidor al firmar, no de este esquema: un cliente acepta cualquier texto no vacío, para que un origen nuevo no apague la función en clientes anteriores (contrato §4.1).",
+					"type": "string",
+					"minLength": 1
 				},
 				"until": {
 					"description": "Instante exclusivo hasta el que vale la función, sin contar su tolerancia. Nunca vacío.",

@@ -97,8 +97,8 @@ final class ContractFilesTest extends TestCase
 		self::assertStringStartsWith('Comprobado: 20 licencias, 17 casos negativos, 10 casos de revisión', $output);
 		// Los casos de la V1.1 se agregan sin cambiar los de la 1.0.
 		self::assertStringContainsString(
-			'Comprobado, de la V1.1: 8 licencias con funciones, 6 licencias que solo evalúa el cliente, ' .
-				'6 casos negativos de funciones, 34 evaluaciones de funciones, 14 licencias para el verificador ' .
+			'Comprobado, de la V1.1: 8 licencias con funciones, 10 licencias que solo evalúa el cliente, ' .
+				'6 casos negativos de funciones, 39 evaluaciones de funciones, 18 licencias para el verificador ' .
 				'v1.0.0, 1 desbloqueo válido, 23 casos de desbloqueo, 1 caso de reintento y 25 cobros de ADEL POS Cloud.',
 			$output,
 		);
@@ -334,7 +334,9 @@ final class ContractFilesTest extends TestCase
 		// Fechas cruzadas, calendario real, seis decimales exactos, orden de las claves y la
 		// diferencia entre 7 y 7.0 o entre lista y objeto, que en JSON no existe. Desde la V1.1, además: que el
 		// servidor firma «1.1» y solo «cloud», que las claves de «features» y «feature_terms» coinciden, y las
-		// condiciones de ADEL POS Cloud que dependen del tipo de licencia (§11.5).
+		// condiciones de ADEL POS Cloud que dependen del tipo de licencia (§11.5). Desde la revisión editorial
+		// (etapa 7), que el servidor solo firma «source» «plan» o «addon»: el esquema admite cualquier texto no
+		// vacío, como el cliente (§4.1).
 		sort($codeOnly);
 		self::assertSame(
 			[
@@ -346,6 +348,7 @@ final class ContractFilesTest extends TestCase
 				'feature_terms.cloud.grace_days',
 				'feature_terms.cloud.grace_days',
 				'feature_terms.cloud.grace_days',
+				'feature_terms.cloud.source',
 				'feature_terms.cloud.source',
 				'feature_terms.cloud.source',
 				'feature_terms.cloud.until',
@@ -646,7 +649,8 @@ final class ContractFilesTest extends TestCase
 
 	/**
 	 * Contrato V1.1: lo que solo puede encontrar un cliente (el servidor nunca lo firma) y lo que se rechaza
-	 * por completo. El esquema describe lo que firma el servidor, así que coincide con «schema_valid».
+	 * por completo. El esquema describe lo que firma el servidor, salvo «source», que admite cualquier texto no
+	 * vacío como el cliente; coincide con «schema_valid».
 	 */
 	public function testFeatureEdgeAndNegativeLicensesMatchTheSchemaExactlyWhenExpected(): void
 	{
@@ -659,6 +663,10 @@ final class ContractFilesTest extends TestCase
 				'cloud-terms-without-feature',
 				'cloud-feature-without-terms',
 				'malformed-terms',
+				'cloud-source-unknown',
+				'cloud-source-empty',
+				'cloud-terms-extra-field',
+				'cloud-grace-out-of-range',
 			],
 			array_column($vectors['feature_edge_licenses'], 'name'),
 		);
@@ -680,6 +688,12 @@ final class ContractFilesTest extends TestCase
 		$valid = array_column($vectors['feature_edge_licenses'], 'schema_valid', 'name');
 		self::assertTrue($valid['cloud-terms-without-feature']);
 		self::assertTrue($valid['cloud-feature-without-terms']);
+		// Una «source» desconocida cumple el esquema; vacía, con un campo de más o con «grace_days» fuera de
+		// rango, no (contrato §4.1, C1 y C2).
+		self::assertTrue($valid['cloud-source-unknown']);
+		self::assertFalse($valid['cloud-source-empty']);
+		self::assertFalse($valid['cloud-terms-extra-field']);
+		self::assertFalse($valid['cloud-grace-out-of-range']);
 
 		$negative = $vectors['feature_negative_licenses'];
 		self::assertSame(
@@ -736,11 +750,32 @@ final class ContractFilesTest extends TestCase
 			],
 			$reasons,
 		);
-		// Una «source» que no es texto desactiva la función; un texto desconocido no (decisión de la etapa 6).
+		// Una «source» que no es texto o que está vacía desactiva la función; un texto desconocido no (contrato
+		// §4.1, C1 y C2).
 		$malformed = array_filter($vectors['feature_cases'], fn(array $case) => $case['license'] === 'malformed-terms');
 		$byFeature = array_column($malformed, 'expected_reason', 'feature');
 		self::assertSame('malformed_terms', $byFeature['source_numero']);
+		self::assertSame('malformed_terms', $byFeature['source_vacia']);
 		self::assertSame('active', $byFeature['source_otro_texto']);
+		// Lo mismo en la condición de «cloud» misma: la licencia se acepta y solo cambia si la función está activa.
+		$cloudCases = [];
+		foreach ($vectors['feature_cases'] as $case) {
+			if (str_starts_with($case['license'], 'cloud-') && $case['feature'] === 'cloud') {
+				$cloudCases[$case['license']] = $case['expected_reason'];
+			}
+		}
+		self::assertSame('active', $cloudCases['cloud-source-unknown']);
+		self::assertSame('malformed_terms', $cloudCases['cloud-source-empty']);
+		self::assertSame('malformed_terms', $cloudCases['cloud-terms-extra-field']);
+		self::assertSame('malformed_terms', $cloudCases['cloud-grace-out-of-range']);
+		foreach (array_keys($cloudCases) as $name) {
+			if (
+				str_starts_with($name, 'cloud-source-') ||
+				in_array($name, ['cloud-terms-extra-field', 'cloud-grace-out-of-range'], true)
+			) {
+				self::assertContains($name, $vectors['legacy_compatibility']['accepted_licenses'], $name);
+			}
+		}
 		// Cada clave de esa licencia se evalúa, y su «cloud» sana sigue activa.
 		self::assertSame(array_keys($licenses['malformed-terms']['features']), array_keys($byFeature));
 		self::assertSame('active', $byFeature['cloud']);
@@ -1227,8 +1262,8 @@ final class ContractFilesTest extends TestCase
 		);
 		// Y todos los casos de la V1.1, salvo los cobros, que no recalcula.
 		self::assertStringContainsString(
-			'OK, de la V1.1: 8 licencias con funciones, 6 licencias que solo evalúa el cliente, ' .
-				'6 casos negativos de funciones, 34 evaluaciones de funciones, 17 casos para el verificador v1.0.0, ' .
+			'OK, de la V1.1: 8 licencias con funciones, 10 licencias que solo evalúa el cliente, ' .
+				'6 casos negativos de funciones, 39 evaluaciones de funciones, 21 casos para el verificador v1.0.0, ' .
 				'1 desbloqueo válido, 23 casos de desbloqueo y 1 caso de reintento.',
 			$output,
 		);

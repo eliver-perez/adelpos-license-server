@@ -360,7 +360,10 @@ final class LicenseContentTest extends TestCase
 				'feature_terms.cloud',
 				false,
 			],
-			['cloudByPlan', self::termsChange(['source' => 'gift']), 'feature_terms.cloud.source'],
+			// El servidor solo firma «plan» o «addon»; el esquema, como el cliente, admite cualquier texto no vacío
+			// (contrato §4.1, C1 y C2).
+			['cloudByPlan', self::termsChange(['source' => 'gift']), 'feature_terms.cloud.source', false],
+			['cloudByPlan', self::termsChange(['source' => '']), 'feature_terms.cloud.source'],
 			['cloudByPlan', self::termsChange(['source' => null]), 'feature_terms.cloud.source'],
 			['cloudByPlan', self::termsChange(['until' => null]), 'feature_terms.cloud.until'],
 			['cloudByPlan', self::termsChange(['until' => '2026-12-16T06:30:00Z']), 'feature_terms.cloud.until', false],

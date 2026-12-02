@@ -20,10 +20,10 @@ const (
 
 // FeatureTerm es la condición de una función, tal como llegó en «feature_terms».
 type FeatureTerm struct {
-	// WellFormed es falso si falta o sobra un campo, si alguno tiene otro tipo, si «until» no
-	// tiene el formato de la sección 3 o si «grace_days» no está entre 0 y 30.
+	// WellFormed es falso si falta o sobra un campo, si alguno tiene otro tipo, si «source» está
+	// vacío, si «until» no tiene el formato de la sección 3 o si «grace_days» no está entre 0 y 30.
 	WellFormed bool
-	Source     string    // informativo: «plan», «addon» u otro texto
+	Source     string    // informativo: «plan», «addon» u otro texto no vacío
 	Until      time.Time // instante exclusivo
 	GraceDays  int64     // tolerancia propia de la función, en días de 86 400 s
 }
@@ -49,9 +49,11 @@ func (r *contentReader) featureTerms(field string) map[string]FeatureTerm {
 	return terms
 }
 
-// parseFeatureTerm revisa una condición: un objeto con exactamente «source», «until» y
-// «grace_days». «source» puede ser cualquier texto, porque es informativo (sección 4.1), pero
-// tiene que ser texto. Si algo no cumple, la condición queda mal formada, sin error.
+// parseFeatureTerm revisa una condición (sección 4.1): está bien formada solo con exactamente
+// «source» (texto no vacío), «until» (instante válido según la sección 3) y «grace_days» (entero
+// de 0 a 30). «source» puede ser cualquier texto no vacío, porque es informativo: un valor que
+// este cliente no conoce no apaga la función. Si algo no cumple, la condición queda mal formada,
+// sin error: la licencia se acepta y solo esa función queda inactiva.
 func parseFeatureTerm(value json.RawMessage) FeatureTerm {
 	var fields map[string]json.RawMessage
 	if isNull(value) || json.Unmarshal(value, &fields) != nil || fields == nil {
@@ -64,7 +66,7 @@ func parseFeatureTerm(value json.RawMessage) FeatureTerm {
 		GraceDays: reader.integer("grace_days", 0, 30),
 	}
 	// Los tres campos son obligatorios: si están los tres y no hay más, no sobra ninguno.
-	term.WellFormed = reader.err == nil && len(fields) == 3
+	term.WellFormed = reader.err == nil && len(fields) == 3 && term.Source != ""
 	return term
 }
 

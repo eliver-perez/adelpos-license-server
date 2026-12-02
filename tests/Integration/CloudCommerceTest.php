@@ -4,6 +4,7 @@ namespace AdelPos\License\Tests\Integration;
 
 use AdelPos\License\Application\Actor;
 use AdelPos\License\Domain\{Problem, Uuid};
+use AdelPos\License\Http\View;
 use AdelPos\License\Tests\{FrozenClock, Installation, MySqlFixture};
 use PHPUnit\Framework\TestCase;
 
@@ -566,6 +567,169 @@ final class CloudCommerceTest extends TestCase
 		self::assertNull($this->cloud($subscription));
 		self::assertSame([[], []], $this->signed($subscription));
 		self::assertNotNull($this->cloud($third));
+	}
+
+	public function testWhileTheLicenseKeepsItByPlanTheAddonIsNeitherActivatedNorCharged(): void
+	{
+		// Contrato §11.5, C4 (etapa 7). Mensual del plan elemental, activada el 16 de noviembre a las 10:00: por plan
+		// hasta el 16 de diciembre a las 10:00. Después el plan deja de incluirla.
+		$this->setPrice('300');
+		$this->includeCloud('elemental', true);
+		[$kept] = $this->activated('subscription');
+		[$never] = $this->activated('subscription', 'basico');
+		$this->includeCloud('elemental', false);
+		self::assertSame(['plan', '2026-12-16 16:00:00.000000', 5], $this->cloud($kept));
+		$reason =
+			'Incluida en el plan hasta el 16/12/2026 · 10:00 America/Monterrey; el agregado se puede activar después.';
+		// Antes de su until no se activa ni se cobra, ni en la vista previa, con ninguna fecha de pago escrita.
+		$this->at('2026-12-01T18:00:00Z');
+		self::assertSame($reason, $this->problem(fn() => $this->quote($kept, '')));
+		self::assertSame($reason, $this->problem(fn() => $this->quote($kept, '2026-12-05T10:00')));
+		self::assertSame($reason, $this->problem(fn() => $this->pay($kept, '', '300')));
+		self::assertSame(['plan', '2026-12-16 16:00:00.000000', 5], $this->cloud($kept));
+		// El panel no muestra las acciones del agregado y dice por qué, con el mismo motivo.
+		$section = $this->cloudSection($kept);
+		self::assertStringContainsString('data-testid="cloud-why-not">' . $reason . '</p>', $section);
+		self::assertStringNotContainsString('>Activar agregado</a>', $section);
+		// Una licencia cuyo plan nunca la incluyó, igual que antes.
+		self::assertSame('first', $this->quote($never, '')['charge']['kind']);
+		self::assertStringContainsString('>Activar agregado</a>', $this->cloudSection($never));
+		// Renovada por adelantado, la licencia sigue hasta el 16 de enero; la función por plan no se extiende.
+		$this->fixture->app->commercial->renew($this->actor, Uuid::create(), $kept, [
+			'version' => $this->version($kept),
+			'amount' => '0',
+		]);
+		self::assertSame(['plan', '2026-12-16 16:00:00.000000', 5], $this->cloud($kept));
+		// Pasado su until, aunque siga en su tolerancia: no con una fecha de pago anterior a él.
+		$this->at('2026-12-17T18:00:00Z');
+		self::assertSame($reason, $this->problem(fn() => $this->quote($kept, '2026-12-16T09:59')));
+		$section = $this->cloudSection($kept);
+		self::assertStringContainsString('>Activar agregado</a>', $section);
+		self::assertStringNotContainsString('el agregado se puede activar después', $section);
+		// Desde él, con las reglas normales: primer pago proporcional hasta el corte siguiente de la licencia.
+		$atUntil = $this->quote($kept, '2026-12-16T10:00');
+		self::assertSame(
+			['first', 31, 31, 30000],
+			[
+				$atUntil['charge']['kind'],
+				$atUntil['charge']['days_remaining'],
+				$atUntil['charge']['days_period'],
+				$atUntil['suggested'],
+			],
+		);
+		$quote = $this->quote($kept, '2026-12-17T10:00');
+		self::assertSame(
+			['first', 30, 31, 29032],
+			[
+				$quote['charge']['kind'],
+				$quote['charge']['days_remaining'],
+				$quote['charge']['days_period'],
+				$quote['suggested'],
+			],
+		);
+		$this->pay($kept, '2026-12-17T10:00', '290.32');
+		self::assertSame(['addon', '2027-01-16 16:00:00.000000', 5], $this->cloud($kept));
+		self::assertSame(['addon_payment', 'plan', 'addon'], array_slice($this->events($kept), -1)[0]);
+	}
+
+	public function testTheAddonPaymentDateIsLimitedByTheActivationAndTheAddonPaymentsOnly(): void
+	{
+		// Contrato §11.5, C5 (etapa 7). Anual del plan básico, emitida el 16 de noviembre y activada el 20 a las
+		// 10:00: los cortes del agregado son el 20 de cada mes a las 10:00.
+		$this->setPrice('300');
+		$issued = $this->issue('annual', 'basico');
+		$this->at('2026-11-20T16:00:00Z');
+		(new Installation($this->fixture->app))->activate($issued['secret']);
+		$id = $issued['id'];
+		$this->at('2026-12-01T18:00:00Z');
+		// No antes de la activación, aunque sea después del pago del alta; desde ella, sí.
+		self::assertStringContainsString(
+			'anterior a la activación de la licencia (20/11/2026 · 10:00 America/Monterrey)',
+			$this->problem(fn() => $this->quote($id, '2026-11-18T10:00')),
+		);
+		self::assertSame([30, 30], $this->days($this->quote($id, '2026-11-20T10:00')));
+		// Hoy se renueva la licencia; un pago del agregado con fecha de ayer se registra igual: los pagos de la
+		// licencia no la limitan.
+		$this->fixture->app->commercial->renew($this->actor, Uuid::create(), $id, [
+			'version' => $this->version($id),
+			'amount' => '0',
+		]);
+		self::assertSame([20, 30], $this->days($this->quote($id, '2026-11-30T10:00')));
+		$this->pay($id, '2026-11-30T10:00', '200');
+		self::assertSame(['addon', '2026-12-20 16:00:00.000000', 5], $this->cloud($id));
+		// No antes del último pago del agregado; en el mismo instante, sí (es el pago siguiente).
+		self::assertStringContainsString(
+			'anterior al último pago del agregado ADEL POS Cloud de esta licencia (30/11/2026 · 10:00 America/Monterrey)',
+			$this->problem(fn() => $this->quote($id, '2026-11-29T10:00')),
+		);
+		self::assertSame('next', $this->quote($id, '2026-11-30T10:00')['charge']['kind']);
+	}
+
+	public function testAfterATransferTheAddonDateIsStillLimitedByTheFirstActivation(): void
+	{
+		// Las fechas son de la licencia, no de la activación (contrato §5.2): una perpetua activada el 16 de
+		// noviembre y transferida el 25 puede registrar un primer pago del agregado del 20.
+		$this->setPrice('300');
+		[$id, , $secret] = $this->activated('perpetual', 'basico');
+		$this->at('2026-11-25T16:00:00Z');
+		(new Installation($this->fixture->app))->transfer($secret);
+		$this->at('2026-12-01T18:00:00Z');
+		self::assertSame('first', $this->quote($id, '2026-11-20T10:00')['charge']['kind']);
+		self::assertStringContainsString(
+			'anterior a la activación de la licencia (16/11/2026 · 10:00 America/Monterrey)',
+			$this->problem(fn() => $this->quote($id, '2026-11-16T09:59')),
+		);
+	}
+
+	public function testAddonPaymentsLimitTheDateOfThePaymentsOfTheLicense(): void
+	{
+		// Contrato §5.3 y C7 (etapa 7): al revés sí. Una renovación no puede quedar antes de un pago del agregado,
+		// que se calculó con el día de corte vigente.
+		$this->setPrice('300');
+		[$id] = $this->activated('annual', 'basico');
+		$this->at('2026-12-01T18:00:00Z');
+		$this->fixture->app->commercial->renew($this->actor, Uuid::create(), $id, [
+			'version' => $this->version($id),
+			'amount' => '0',
+		]);
+		$this->at('2026-12-01T19:00:00Z');
+		$this->pay($id, '2026-12-01T12:30', '150');
+		self::assertStringContainsString(
+			'anterior al último pago registrado de esta licencia (01/12/2026 · 12:30 America/Monterrey)',
+			$this->problem(
+				fn() => $this->fixture->app->commercial->renew($this->actor, Uuid::create(), $id, [
+					'version' => $this->version($id),
+					'amount' => '0',
+					'paid_at' => '2026-12-01T12:15',
+				]),
+			),
+		);
+	}
+
+	/** La sección «ADEL POS Cloud» del detalle de la licencia, como la dibuja el panel en este momento. */
+	private function cloudSection(string $id): string
+	{
+		$app = $this->fixture->app;
+		ob_start();
+		(new View())->render('license-detail', [
+			'title' => 'ADEL POS Cloud',
+			'license' => $app->read->license($id, 1, 'cloud'),
+			'section' => 'cloud',
+			'capabilities' => [],
+			'actor' => $this->actor,
+			'csrf' => 'csrf',
+			'path' => '/admin/licenses/' . $id,
+			'now' => $this->clock->now(),
+			'alerts' => $app->read->alertSummary(),
+			'pendingOffline' => 0,
+		]);
+		return (string) ob_get_clean();
+	}
+
+	/** Días restantes y días del periodo de un cobro calculado. */
+	private function days(array $quote): array
+	{
+		return [$quote['charge']['days_remaining'], $quote['charge']['days_period']];
 	}
 
 	public function testRemovingTheAddonIsImmediateWithAReasonAndWithoutRefund(): void

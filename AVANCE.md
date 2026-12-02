@@ -4238,3 +4238,82 @@ El propietario agregó **C8**: el `400 INVALID_REQUEST` de un `license_key` vac�
 | Playwright | No aplica: el panel no cambió |
 | `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos (335 archivos) |
 | Bases y usuarios `adelpos_license_test_*` | 0 y 0 |
+
+---
+
+## Etapa 7 · Fase 1 — Reglas del agregado y condiciones de las funciones
+
+Fecha: 2026-12-02. Estado: **cerrada**. Sin migraciones nuevas: las dos reglas del agregado y la condición de las funciones no cambian el esquema de la base.
+
+### E7-1.1 Qué cambió
+
+| Punto | Pieza | Cambio |
+| --- | --- | --- |
+| 1.1 Fecha de pago del agregado (§11.5, C5) | `Payments::addonPaidAt` | Por omisión, ahora. Se rechaza si es futura, anterior a la **primera** activación de la licencia o anterior al último pago **del agregado**. Los pagos de la licencia ya no la limitan: un pago del agregado con fecha de ayer se registra aunque la licencia se haya renovado hoy. `CloudService` la usa en la vista previa y al pagar |
+| 1.1 Al revés (§5.3, C7) | `Payments::paidAt` | Sin cambio de comportamiento: la fecha de una operación de la licencia sigue limitada por el último pago de cualquier concepto, también del agregado. Se separaron la lectura de la fecha (`instant`) y la comprobación del límite (`notBefore`), que comparten las dos |
+| 1.2 Plan que dejó de incluir la nube (§11.5, C4) | `CloudState::keptByPlanUntil` y `keptByPlanReason` | Función pura: con `cloud` por plan y un plan que ya no la incluye, hasta cuándo la conserva; y el motivo, un solo texto con la fecha en la zona del cliente |
+| 1.2 | `CloudService::planAddon` | Antes de ese `until` no se activa ni se cobra el agregado, con ninguna fecha de pago; después, tampoco con una fecha anterior a él. Motivo: «Incluida en el plan hasta el …; el agregado se puede activar después.» Desde el `until`, primer pago proporcional |
+| 1.2 | `templates/license-section-cloud.php` | No muestra «Activar agregado» (ni las demás acciones del agregado) mientras tanto, y dice por qué con el mismo texto |
+| 1.3 Condiciones (§4 y §4.1, C1 y C2) | `contracts/v1/license.schema.json` | `source` es cualquier texto no vacío (`"type": "string", "minLength": 1`). Que el servidor solo firme `plan` o `addon` sigue en `LicenseContent` |
+| 1.3 | `contracts/v1/verify/features.go` | La condición está bien formada solo con exactamente `source` (texto **no vacío**), `until` y `grace_days`; lo único nuevo es la `source` vacía |
+| 1.3 | `contracts/v1/generate-fixtures.php` y `fixtures/` | `source_vacia` en la licencia de condiciones mal formadas; cuatro licencias nuevas con el problema en la condición de `cloud`: `cloud-source-unknown` (activa), `cloud-source-empty`, `cloud-terms-extra-field` y `cloud-grace-out-of-range` (inactivas, licencia aceptada), con sus evaluaciones. Pasan de 6 a 10 las licencias que solo evalúa el cliente y de 34 a 39 las evaluaciones |
+| Documentos del contrato | `contracts/v1/README.md`, `docs/INTEGRACION_ADEL_POS.md` | Las cifras nuevas y la `source` vacía (la guía cita el número de casos, que `IntegrationGuidesTest` comprueba). El resto de las guías se alinea en la Fase 2 |
+
+### E7-1.2 Pruebas
+
+| Archivo | Qué comprueba |
+| --- | --- |
+| `tests/Integration/CloudCommerceTest.php` (4 nuevas) | **C4:** bloqueado antes del `until` por plan (vista previa, pago y con una fecha futura escrita), con el panel sin «Activar agregado» y con el motivo; renovada por adelantado, la función por plan no se extiende; pasado el `until`, no con una fecha anterior a él; desde el `until` exacto, primer pago proporcional (31 de 31 días; el día siguiente, 30 de 31 por $290.32), y el pago queda como agregado hasta el corte siguiente; sin cambios en una licencia cuyo plan nunca la incluyó. **C5:** no antes de la activación aunque sea después del pago del alta; desde la activación exacta, sí; con la licencia renovada hoy, un pago del agregado de ayer se registra; no antes del último pago del agregado, y en el mismo instante sí. **Transferencia:** la activación que cuenta es la primera. **C7:** una renovación no puede quedar antes de un pago del agregado |
+| `tests/Unit/CloudStateTest.php` (nueva) | Solo la función por plan cuyo plan ya no la incluye; el motivo con la fecha en la zona del cliente |
+| `tests/Unit/ContractFilesTest.php` | Las cuatro licencias nuevas y si cumplen el esquema; `source_vacia` mal formada y `source_otro_texto` activa; las cuatro de `cloud` con su resultado y en la lista del verificador `v1.0.0`; las cifras nuevas del generador y del verificador Go |
+| `tests/Unit/LicenseContentTest.php` | `source: "gift"` lo rechaza el servidor pero no el esquema; `source: ""`, los dos |
+| `tests/Unit/LegacyVerifierCompatibilityTest.php` | Sin cambios: el verificador de la etiqueta `v1.0.0` acepta las 18 licencias 1.1, también las cuatro nuevas, y rechaza los 3 casos por el mismo motivo |
+| Playwright, `tests/cloud-panel.cjs` | El paso 6 marca el plan premium «también para las existentes» («1 licencia de 1 cliente», «Cocina Regional»); el paso 8, nuevo, se la quita al plan y comprueba la sección (la insignia, el aviso, el motivo exacto y ninguna acción del agregado) y la página del agregado por su dirección directa (422 con el mismo motivo y sin el botón), en escritorio y en teléfono |
+
+### E7-1.3 Reglas comprobadas quitándolas una a la vez
+
+Se quitaron **20 reglas**, todas detectadas (cada una se aplicó sobre el código, se corrieron las pruebas que la cubren y se restauró el archivo):
+
+| Regla | Detectada por |
+| --- | --- |
+| C4: no se vende mientras la conserva por plan, con ninguna fecha escrita | `CloudCommerceTest::testWhileTheLicenseKeepsItByPlan…` |
+| C4: tampoco con una fecha de pago anterior a su `until` | La misma |
+| C4: desde el `until` exacto sí (`<`, no `<=`) | La misma |
+| C4: solo si su plan ya no la incluye | `CloudStateTest::testOnlyAFunctionByPlanWhosePlanNoLongerIncludesItIsKept` |
+| C4: solo la función por plan, no un agregado | `CloudStateTest` y dos pruebas de cobro de `CloudCommerceTest` |
+| C4: el motivo da el `until` en la zona del cliente | `CloudStateTest::testTheReasonGivesTheUntilInTheZoneOfTheCustomer` y `CloudCommerceTest` |
+| Panel: sin las acciones del agregado mientras la conserva | `CloudCommerceTest::testWhileTheLicenseKeepsItByPlan…` (la sección dibujada con `View`) |
+| Panel: dice por qué, con el mismo motivo | La misma |
+| Panel: solo antes de su `until` | La misma |
+| C5: el agregado usa su propia regla de fecha | `testTheAddonPaymentDateIsLimitedByTheActivationAndTheAddonPaymentsOnly` y la de la transferencia |
+| C5: no antes de la activación | Las mismas dos |
+| C5: la activación que cuenta es la primera, no la vigente | `testAfterATransferTheAddonDateIsStillLimitedByTheFirstActivation` |
+| C5: no antes del último pago del agregado | `testTheAddonPaymentDateIsLimitedBy…` y la prueba del cobro en suscripción |
+| C5: los pagos de la licencia no la limitan | `testTheAddonPaymentDateIsLimitedBy…` |
+| C5: en el mismo instante que el límite, sí | Varias de `CloudCommerceTest` |
+| C7: los pagos del agregado limitan los de la licencia | `testAddonPaymentsLimitTheDateOfThePaymentsOfTheLicense` |
+| Verificador: una `source` vacía deja la condición mal formada | `ContractFilesTest::testGoReferenceVerifierRunsEveryFixtureCase` |
+| Esquema: `source` no vacía | `ContractFilesTest` (las reglas del validador frente al esquema, y las licencias que solo evalúa el cliente) |
+| Esquema: `source` es cualquier texto, no solo `plan` o `addon` | Las mismas dos |
+| Servidor: solo firma `plan` o `addon` | `LicenseContentTest::testAnyRuleBrokenNamesItsFieldAndIsNotAccepted` |
+
+### E7-1.4 Capturas revisadas
+
+Del recorrido completo de Playwright, en `var/screenshots/` (git lo ignora), con datos sintéticos:
+
+| Captura | Qué se revisó |
+| --- | --- |
+| `license-cloud-kept-desktop.png` | «Cocina Regional» después de quitar ADEL POS Cloud del plan premium: «Incluida en el plan», hasta cuándo y con tolerancia, el aviso naranja de siempre y, debajo, «Incluida en el plan hasta el 02/01/2027 · 14:34 America/Monterrey; el agregado se puede activar después.» Sin «Activar agregado» ni las demás acciones del agregado. El historial muestra «Catálogo de planes · Por plan» |
+| `license-cloud-kept-mobile.png` | Lo mismo a 390 px, sin desbordamiento |
+| `plan-cloud-desktop.png` | La vista previa de quitar la nube del plan: ahora «1 licencia de 1 cliente», con «Cocina Regional» en la lista y la casilla de confirmación |
+
+### E7-1.5 Resultado
+
+| Comprobación | Resultado |
+| --- | --- |
+| PHPUnit, **PHP 8.3.36** | **635 pruebas, 38 561 aserciones**, todas OK (4 min 39 s). Siete pruebas nuevas: cuatro de `CloudCommerceTest`, dos de `CloudStateTest` y el caso `source: ""` de `LicenseContentTest` |
+| Playwright completo (`php tests/run-panel-tests.php all`, PHP 8.3) | OK en 5 min 14 s; datos sintéticos eliminados. La primera corrida falló al final por un error de consola: el paso 8 abría con el navegador la página del agregado, que responde 422; ahora la pide sin navegar, como las demás respuestas 422 del recorrido |
+| Verificador Go 1.25.5 | OK: 10 licencias que solo evalúa el cliente, 39 evaluaciones de funciones y 21 casos para el verificador `v1.0.0` |
+| `generate-fixtures.php --check` | Sin cambios después de generar |
+| `npm run format:check` y `bin/check-secrets.php` | Sin diferencias; sin hallazgos (340 archivos) |
+| Bases y usuarios `adelpos_license_test_*` | 0 y 0 |

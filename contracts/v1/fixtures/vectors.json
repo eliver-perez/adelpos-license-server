@@ -2883,6 +2883,7 @@
                     "grace_negativo": true,
                     "grace_texto": true,
                     "source_numero": true,
+                    "source_vacia": true,
                     "source_otro_texto": true,
                     "condicion_no_objeto": true
                 },
@@ -2937,6 +2938,11 @@
                         "until": "2026-12-16T06:30:00.000000Z",
                         "grace_days": 5
                     },
+                    "source_vacia": {
+                        "source": "",
+                        "until": "2026-12-16T06:30:00.000000Z",
+                        "grace_days": 5
+                    },
                     "source_otro_texto": {
                         "source": "promocion",
                         "until": "2026-12-16T06:30:00.000000Z",
@@ -2946,9 +2952,214 @@
                 }
             },
             "header_json": "{\"alg\":\"EdDSA\",\"kid\":\"adelpos-test-fixture-a\",\"typ\":\"adelpos-lic+jws\"}",
-            "content_json": "{\"schema_version\":\"1.1\",\"product_id\":\"adel_pos\",\"environment\":\"test\",\"license_id\":\"10000000-0000-4000-8000-000000000116\",\"activation_id\":\"30000000-0000-4000-8000-000000000116\",\"server_id\":\"22222222-2222-4222-8222-222222222222\",\"installation_public_key\":\"QBDclj1ZjqhgQl7bGqAcZppsXkiD6Da4oeGCVepMWYw\",\"licensee_name\":\"Restaurante de Pruebas, S.A. de C.V.\",\"license_type\":\"subscription\",\"billing_period\":\"monthly\",\"license_status\":\"active\",\"status_reason\":null,\"license_revision\":1,\"issued_at\":\"2026-11-16T06:30:00.000000Z\",\"period_starts_at\":\"2026-11-16T06:30:00.000000Z\",\"expires_at\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5,\"updates_until\":\"2026-12-16T06:30:00.000000Z\",\"plan\":{\"plan_id\":\"elemental\",\"name\":\"Plan elemental\",\"custom\":false},\"limits\":{\"cash_registers\":3,\"order_takers\":3,\"kitchen_displays\":3},\"features\":{\"cloud\":true,\"sin_grace_days\":true,\"campo_sobrante\":true,\"until_con_desfase\":true,\"until_nulo\":true,\"until_inexistente\":true,\"grace_31\":true,\"grace_negativo\":true,\"grace_texto\":true,\"source_numero\":true,\"source_otro_texto\":true,\"condicion_no_objeto\":true},\"feature_terms\":{\"cloud\":{\"source\":\"plan\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5},\"sin_grace_days\":{\"source\":\"plan\",\"until\":\"2026-12-16T06:30:00.000000Z\"},\"campo_sobrante\":{\"source\":\"plan\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5,\"price\":\"300.00\"},\"until_con_desfase\":{\"source\":\"plan\",\"until\":\"2026-12-16T00:30:00.000000-06:00\",\"grace_days\":5},\"until_nulo\":{\"source\":\"plan\",\"until\":null,\"grace_days\":5},\"until_inexistente\":{\"source\":\"plan\",\"until\":\"2026-02-30T06:30:00.000000Z\",\"grace_days\":5},\"grace_31\":{\"source\":\"plan\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":31},\"grace_negativo\":{\"source\":\"plan\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":-1},\"grace_texto\":{\"source\":\"plan\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":\"5\"},\"source_numero\":{\"source\":1,\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5},\"source_otro_texto\":{\"source\":\"promocion\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5},\"condicion_no_objeto\":true}}",
-            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImFkZWxwb3MtdGVzdC1maXh0dXJlLWEiLCJ0eXAiOiJhZGVscG9zLWxpYytqd3MifQ.eyJzY2hlbWFfdmVyc2lvbiI6IjEuMSIsInByb2R1Y3RfaWQiOiJhZGVsX3BvcyIsImVudmlyb25tZW50IjoidGVzdCIsImxpY2Vuc2VfaWQiOiIxMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMTYiLCJhY3RpdmF0aW9uX2lkIjoiMzAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMTE2Iiwic2VydmVyX2lkIjoiMjIyMjIyMjItMjIyMi00MjIyLTgyMjItMjIyMjIyMjIyMjIyIiwiaW5zdGFsbGF0aW9uX3B1YmxpY19rZXkiOiJRQkRjbGoxWmpxaGdRbDdiR3FBY1pwcHNYa2lENkRhNG9lR0NWZXBNV1l3IiwibGljZW5zZWVfbmFtZSI6IlJlc3RhdXJhbnRlIGRlIFBydWViYXMsIFMuQS4gZGUgQy5WLiIsImxpY2Vuc2VfdHlwZSI6InN1YnNjcmlwdGlvbiIsImJpbGxpbmdfcGVyaW9kIjoibW9udGhseSIsImxpY2Vuc2Vfc3RhdHVzIjoiYWN0aXZlIiwic3RhdHVzX3JlYXNvbiI6bnVsbCwibGljZW5zZV9yZXZpc2lvbiI6MSwiaXNzdWVkX2F0IjoiMjAyNi0xMS0xNlQwNjozMDowMC4wMDAwMDBaIiwicGVyaW9kX3N0YXJ0c19hdCI6IjIwMjYtMTEtMTZUMDY6MzA6MDAuMDAwMDAwWiIsImV4cGlyZXNfYXQiOiIyMDI2LTEyLTE2VDA2OjMwOjAwLjAwMDAwMFoiLCJncmFjZV9kYXlzIjo1LCJ1cGRhdGVzX3VudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwicGxhbiI6eyJwbGFuX2lkIjoiZWxlbWVudGFsIiwibmFtZSI6IlBsYW4gZWxlbWVudGFsIiwiY3VzdG9tIjpmYWxzZX0sImxpbWl0cyI6eyJjYXNoX3JlZ2lzdGVycyI6Mywib3JkZXJfdGFrZXJzIjozLCJraXRjaGVuX2Rpc3BsYXlzIjozfSwiZmVhdHVyZXMiOnsiY2xvdWQiOnRydWUsInNpbl9ncmFjZV9kYXlzIjp0cnVlLCJjYW1wb19zb2JyYW50ZSI6dHJ1ZSwidW50aWxfY29uX2Rlc2Zhc2UiOnRydWUsInVudGlsX251bG8iOnRydWUsInVudGlsX2luZXhpc3RlbnRlIjp0cnVlLCJncmFjZV8zMSI6dHJ1ZSwiZ3JhY2VfbmVnYXRpdm8iOnRydWUsImdyYWNlX3RleHRvIjp0cnVlLCJzb3VyY2VfbnVtZXJvIjp0cnVlLCJzb3VyY2Vfb3Ryb190ZXh0byI6dHJ1ZSwiY29uZGljaW9uX25vX29iamV0byI6dHJ1ZX0sImZlYXR1cmVfdGVybXMiOnsiY2xvdWQiOnsic291cmNlIjoicGxhbiIsInVudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwiZ3JhY2VfZGF5cyI6NX0sInNpbl9ncmFjZV9kYXlzIjp7InNvdXJjZSI6InBsYW4iLCJ1bnRpbCI6IjIwMjYtMTItMTZUMDY6MzA6MDAuMDAwMDAwWiJ9LCJjYW1wb19zb2JyYW50ZSI6eyJzb3VyY2UiOiJwbGFuIiwidW50aWwiOiIyMDI2LTEyLTE2VDA2OjMwOjAwLjAwMDAwMFoiLCJncmFjZV9kYXlzIjo1LCJwcmljZSI6IjMwMC4wMCJ9LCJ1bnRpbF9jb25fZGVzZmFzZSI6eyJzb3VyY2UiOiJwbGFuIiwidW50aWwiOiIyMDI2LTEyLTE2VDAwOjMwOjAwLjAwMDAwMC0wNjowMCIsImdyYWNlX2RheXMiOjV9LCJ1bnRpbF9udWxvIjp7InNvdXJjZSI6InBsYW4iLCJ1bnRpbCI6bnVsbCwiZ3JhY2VfZGF5cyI6NX0sInVudGlsX2luZXhpc3RlbnRlIjp7InNvdXJjZSI6InBsYW4iLCJ1bnRpbCI6IjIwMjYtMDItMzBUMDY6MzA6MDAuMDAwMDAwWiIsImdyYWNlX2RheXMiOjV9LCJncmFjZV8zMSI6eyJzb3VyY2UiOiJwbGFuIiwidW50aWwiOiIyMDI2LTEyLTE2VDA2OjMwOjAwLjAwMDAwMFoiLCJncmFjZV9kYXlzIjozMX0sImdyYWNlX25lZ2F0aXZvIjp7InNvdXJjZSI6InBsYW4iLCJ1bnRpbCI6IjIwMjYtMTItMTZUMDY6MzA6MDAuMDAwMDAwWiIsImdyYWNlX2RheXMiOi0xfSwiZ3JhY2VfdGV4dG8iOnsic291cmNlIjoicGxhbiIsInVudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwiZ3JhY2VfZGF5cyI6IjUifSwic291cmNlX251bWVybyI6eyJzb3VyY2UiOjEsInVudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwiZ3JhY2VfZGF5cyI6NX0sInNvdXJjZV9vdHJvX3RleHRvIjp7InNvdXJjZSI6InByb21vY2lvbiIsInVudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwiZ3JhY2VfZGF5cyI6NX0sImNvbmRpY2lvbl9ub19vYmpldG8iOnRydWV9fQ.1U7MkrEohR2PyHo9sSv2AOub0zdJKmGN-PsdrbE6A-yiuzybtYqPRYyHARHHP2wMI8Jf2o0UJITGJo6SyVmxAQ",
-            "sha256": "6f7a043e2806ed9906954c4220c34960667755ac66f721d8eb445aee04d93803"
+            "content_json": "{\"schema_version\":\"1.1\",\"product_id\":\"adel_pos\",\"environment\":\"test\",\"license_id\":\"10000000-0000-4000-8000-000000000116\",\"activation_id\":\"30000000-0000-4000-8000-000000000116\",\"server_id\":\"22222222-2222-4222-8222-222222222222\",\"installation_public_key\":\"QBDclj1ZjqhgQl7bGqAcZppsXkiD6Da4oeGCVepMWYw\",\"licensee_name\":\"Restaurante de Pruebas, S.A. de C.V.\",\"license_type\":\"subscription\",\"billing_period\":\"monthly\",\"license_status\":\"active\",\"status_reason\":null,\"license_revision\":1,\"issued_at\":\"2026-11-16T06:30:00.000000Z\",\"period_starts_at\":\"2026-11-16T06:30:00.000000Z\",\"expires_at\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5,\"updates_until\":\"2026-12-16T06:30:00.000000Z\",\"plan\":{\"plan_id\":\"elemental\",\"name\":\"Plan elemental\",\"custom\":false},\"limits\":{\"cash_registers\":3,\"order_takers\":3,\"kitchen_displays\":3},\"features\":{\"cloud\":true,\"sin_grace_days\":true,\"campo_sobrante\":true,\"until_con_desfase\":true,\"until_nulo\":true,\"until_inexistente\":true,\"grace_31\":true,\"grace_negativo\":true,\"grace_texto\":true,\"source_numero\":true,\"source_vacia\":true,\"source_otro_texto\":true,\"condicion_no_objeto\":true},\"feature_terms\":{\"cloud\":{\"source\":\"plan\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5},\"sin_grace_days\":{\"source\":\"plan\",\"until\":\"2026-12-16T06:30:00.000000Z\"},\"campo_sobrante\":{\"source\":\"plan\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5,\"price\":\"300.00\"},\"until_con_desfase\":{\"source\":\"plan\",\"until\":\"2026-12-16T00:30:00.000000-06:00\",\"grace_days\":5},\"until_nulo\":{\"source\":\"plan\",\"until\":null,\"grace_days\":5},\"until_inexistente\":{\"source\":\"plan\",\"until\":\"2026-02-30T06:30:00.000000Z\",\"grace_days\":5},\"grace_31\":{\"source\":\"plan\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":31},\"grace_negativo\":{\"source\":\"plan\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":-1},\"grace_texto\":{\"source\":\"plan\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":\"5\"},\"source_numero\":{\"source\":1,\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5},\"source_vacia\":{\"source\":\"\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5},\"source_otro_texto\":{\"source\":\"promocion\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5},\"condicion_no_objeto\":true}}",
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImFkZWxwb3MtdGVzdC1maXh0dXJlLWEiLCJ0eXAiOiJhZGVscG9zLWxpYytqd3MifQ.eyJzY2hlbWFfdmVyc2lvbiI6IjEuMSIsInByb2R1Y3RfaWQiOiJhZGVsX3BvcyIsImVudmlyb25tZW50IjoidGVzdCIsImxpY2Vuc2VfaWQiOiIxMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMTYiLCJhY3RpdmF0aW9uX2lkIjoiMzAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMTE2Iiwic2VydmVyX2lkIjoiMjIyMjIyMjItMjIyMi00MjIyLTgyMjItMjIyMjIyMjIyMjIyIiwiaW5zdGFsbGF0aW9uX3B1YmxpY19rZXkiOiJRQkRjbGoxWmpxaGdRbDdiR3FBY1pwcHNYa2lENkRhNG9lR0NWZXBNV1l3IiwibGljZW5zZWVfbmFtZSI6IlJlc3RhdXJhbnRlIGRlIFBydWViYXMsIFMuQS4gZGUgQy5WLiIsImxpY2Vuc2VfdHlwZSI6InN1YnNjcmlwdGlvbiIsImJpbGxpbmdfcGVyaW9kIjoibW9udGhseSIsImxpY2Vuc2Vfc3RhdHVzIjoiYWN0aXZlIiwic3RhdHVzX3JlYXNvbiI6bnVsbCwibGljZW5zZV9yZXZpc2lvbiI6MSwiaXNzdWVkX2F0IjoiMjAyNi0xMS0xNlQwNjozMDowMC4wMDAwMDBaIiwicGVyaW9kX3N0YXJ0c19hdCI6IjIwMjYtMTEtMTZUMDY6MzA6MDAuMDAwMDAwWiIsImV4cGlyZXNfYXQiOiIyMDI2LTEyLTE2VDA2OjMwOjAwLjAwMDAwMFoiLCJncmFjZV9kYXlzIjo1LCJ1cGRhdGVzX3VudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwicGxhbiI6eyJwbGFuX2lkIjoiZWxlbWVudGFsIiwibmFtZSI6IlBsYW4gZWxlbWVudGFsIiwiY3VzdG9tIjpmYWxzZX0sImxpbWl0cyI6eyJjYXNoX3JlZ2lzdGVycyI6Mywib3JkZXJfdGFrZXJzIjozLCJraXRjaGVuX2Rpc3BsYXlzIjozfSwiZmVhdHVyZXMiOnsiY2xvdWQiOnRydWUsInNpbl9ncmFjZV9kYXlzIjp0cnVlLCJjYW1wb19zb2JyYW50ZSI6dHJ1ZSwidW50aWxfY29uX2Rlc2Zhc2UiOnRydWUsInVudGlsX251bG8iOnRydWUsInVudGlsX2luZXhpc3RlbnRlIjp0cnVlLCJncmFjZV8zMSI6dHJ1ZSwiZ3JhY2VfbmVnYXRpdm8iOnRydWUsImdyYWNlX3RleHRvIjp0cnVlLCJzb3VyY2VfbnVtZXJvIjp0cnVlLCJzb3VyY2VfdmFjaWEiOnRydWUsInNvdXJjZV9vdHJvX3RleHRvIjp0cnVlLCJjb25kaWNpb25fbm9fb2JqZXRvIjp0cnVlfSwiZmVhdHVyZV90ZXJtcyI6eyJjbG91ZCI6eyJzb3VyY2UiOiJwbGFuIiwidW50aWwiOiIyMDI2LTEyLTE2VDA2OjMwOjAwLjAwMDAwMFoiLCJncmFjZV9kYXlzIjo1fSwic2luX2dyYWNlX2RheXMiOnsic291cmNlIjoicGxhbiIsInVudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIn0sImNhbXBvX3NvYnJhbnRlIjp7InNvdXJjZSI6InBsYW4iLCJ1bnRpbCI6IjIwMjYtMTItMTZUMDY6MzA6MDAuMDAwMDAwWiIsImdyYWNlX2RheXMiOjUsInByaWNlIjoiMzAwLjAwIn0sInVudGlsX2Nvbl9kZXNmYXNlIjp7InNvdXJjZSI6InBsYW4iLCJ1bnRpbCI6IjIwMjYtMTItMTZUMDA6MzA6MDAuMDAwMDAwLTA2OjAwIiwiZ3JhY2VfZGF5cyI6NX0sInVudGlsX251bG8iOnsic291cmNlIjoicGxhbiIsInVudGlsIjpudWxsLCJncmFjZV9kYXlzIjo1fSwidW50aWxfaW5leGlzdGVudGUiOnsic291cmNlIjoicGxhbiIsInVudGlsIjoiMjAyNi0wMi0zMFQwNjozMDowMC4wMDAwMDBaIiwiZ3JhY2VfZGF5cyI6NX0sImdyYWNlXzMxIjp7InNvdXJjZSI6InBsYW4iLCJ1bnRpbCI6IjIwMjYtMTItMTZUMDY6MzA6MDAuMDAwMDAwWiIsImdyYWNlX2RheXMiOjMxfSwiZ3JhY2VfbmVnYXRpdm8iOnsic291cmNlIjoicGxhbiIsInVudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwiZ3JhY2VfZGF5cyI6LTF9LCJncmFjZV90ZXh0byI6eyJzb3VyY2UiOiJwbGFuIiwidW50aWwiOiIyMDI2LTEyLTE2VDA2OjMwOjAwLjAwMDAwMFoiLCJncmFjZV9kYXlzIjoiNSJ9LCJzb3VyY2VfbnVtZXJvIjp7InNvdXJjZSI6MSwidW50aWwiOiIyMDI2LTEyLTE2VDA2OjMwOjAwLjAwMDAwMFoiLCJncmFjZV9kYXlzIjo1fSwic291cmNlX3ZhY2lhIjp7InNvdXJjZSI6IiIsInVudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwiZ3JhY2VfZGF5cyI6NX0sInNvdXJjZV9vdHJvX3RleHRvIjp7InNvdXJjZSI6InByb21vY2lvbiIsInVudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwiZ3JhY2VfZGF5cyI6NX0sImNvbmRpY2lvbl9ub19vYmpldG8iOnRydWV9fQ.IkA7TjkeSJ-cmFP7fiXL2v17_KUJFU0G6cNAawP5hd77ZPeSkTE0Po8xNNZZ1eAk0pP9UFyl4FEsErbcbRwdBw",
+            "sha256": "972120693ae3019f6e282e5c28838032f93f6882e616f89133ff0be0df68ac61"
+        },
+        {
+            "name": "cloud-source-unknown",
+            "description": "«cloud» con una «source» que el cliente no conoce: la función se evalúa igual y está activa.",
+            "schema_valid": true,
+            "kid": "adelpos-test-fixture-a",
+            "installation": "installation-fixture-a",
+            "content": {
+                "schema_version": "1.1",
+                "product_id": "adel_pos",
+                "environment": "test",
+                "license_id": "10000000-0000-4000-8000-000000000117",
+                "activation_id": "30000000-0000-4000-8000-000000000117",
+                "server_id": "22222222-2222-4222-8222-222222222222",
+                "installation_public_key": "QBDclj1ZjqhgQl7bGqAcZppsXkiD6Da4oeGCVepMWYw",
+                "licensee_name": "Restaurante de Pruebas, S.A. de C.V.",
+                "license_type": "subscription",
+                "billing_period": "monthly",
+                "license_status": "active",
+                "status_reason": null,
+                "license_revision": 1,
+                "issued_at": "2026-11-16T06:30:00.000000Z",
+                "period_starts_at": "2026-11-16T06:30:00.000000Z",
+                "expires_at": "2026-12-16T06:30:00.000000Z",
+                "grace_days": 5,
+                "updates_until": "2026-12-16T06:30:00.000000Z",
+                "plan": {
+                    "plan_id": "elemental",
+                    "name": "Plan elemental",
+                    "custom": false
+                },
+                "limits": {
+                    "cash_registers": 3,
+                    "order_takers": 3,
+                    "kitchen_displays": 3
+                },
+                "features": {
+                    "cloud": true
+                },
+                "feature_terms": {
+                    "cloud": {
+                        "source": "promocion",
+                        "until": "2026-12-16T06:30:00.000000Z",
+                        "grace_days": 5
+                    }
+                }
+            },
+            "header_json": "{\"alg\":\"EdDSA\",\"kid\":\"adelpos-test-fixture-a\",\"typ\":\"adelpos-lic+jws\"}",
+            "content_json": "{\"schema_version\":\"1.1\",\"product_id\":\"adel_pos\",\"environment\":\"test\",\"license_id\":\"10000000-0000-4000-8000-000000000117\",\"activation_id\":\"30000000-0000-4000-8000-000000000117\",\"server_id\":\"22222222-2222-4222-8222-222222222222\",\"installation_public_key\":\"QBDclj1ZjqhgQl7bGqAcZppsXkiD6Da4oeGCVepMWYw\",\"licensee_name\":\"Restaurante de Pruebas, S.A. de C.V.\",\"license_type\":\"subscription\",\"billing_period\":\"monthly\",\"license_status\":\"active\",\"status_reason\":null,\"license_revision\":1,\"issued_at\":\"2026-11-16T06:30:00.000000Z\",\"period_starts_at\":\"2026-11-16T06:30:00.000000Z\",\"expires_at\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5,\"updates_until\":\"2026-12-16T06:30:00.000000Z\",\"plan\":{\"plan_id\":\"elemental\",\"name\":\"Plan elemental\",\"custom\":false},\"limits\":{\"cash_registers\":3,\"order_takers\":3,\"kitchen_displays\":3},\"features\":{\"cloud\":true},\"feature_terms\":{\"cloud\":{\"source\":\"promocion\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5}}}",
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImFkZWxwb3MtdGVzdC1maXh0dXJlLWEiLCJ0eXAiOiJhZGVscG9zLWxpYytqd3MifQ.eyJzY2hlbWFfdmVyc2lvbiI6IjEuMSIsInByb2R1Y3RfaWQiOiJhZGVsX3BvcyIsImVudmlyb25tZW50IjoidGVzdCIsImxpY2Vuc2VfaWQiOiIxMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMTciLCJhY3RpdmF0aW9uX2lkIjoiMzAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMTE3Iiwic2VydmVyX2lkIjoiMjIyMjIyMjItMjIyMi00MjIyLTgyMjItMjIyMjIyMjIyMjIyIiwiaW5zdGFsbGF0aW9uX3B1YmxpY19rZXkiOiJRQkRjbGoxWmpxaGdRbDdiR3FBY1pwcHNYa2lENkRhNG9lR0NWZXBNV1l3IiwibGljZW5zZWVfbmFtZSI6IlJlc3RhdXJhbnRlIGRlIFBydWViYXMsIFMuQS4gZGUgQy5WLiIsImxpY2Vuc2VfdHlwZSI6InN1YnNjcmlwdGlvbiIsImJpbGxpbmdfcGVyaW9kIjoibW9udGhseSIsImxpY2Vuc2Vfc3RhdHVzIjoiYWN0aXZlIiwic3RhdHVzX3JlYXNvbiI6bnVsbCwibGljZW5zZV9yZXZpc2lvbiI6MSwiaXNzdWVkX2F0IjoiMjAyNi0xMS0xNlQwNjozMDowMC4wMDAwMDBaIiwicGVyaW9kX3N0YXJ0c19hdCI6IjIwMjYtMTEtMTZUMDY6MzA6MDAuMDAwMDAwWiIsImV4cGlyZXNfYXQiOiIyMDI2LTEyLTE2VDA2OjMwOjAwLjAwMDAwMFoiLCJncmFjZV9kYXlzIjo1LCJ1cGRhdGVzX3VudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwicGxhbiI6eyJwbGFuX2lkIjoiZWxlbWVudGFsIiwibmFtZSI6IlBsYW4gZWxlbWVudGFsIiwiY3VzdG9tIjpmYWxzZX0sImxpbWl0cyI6eyJjYXNoX3JlZ2lzdGVycyI6Mywib3JkZXJfdGFrZXJzIjozLCJraXRjaGVuX2Rpc3BsYXlzIjozfSwiZmVhdHVyZXMiOnsiY2xvdWQiOnRydWV9LCJmZWF0dXJlX3Rlcm1zIjp7ImNsb3VkIjp7InNvdXJjZSI6InByb21vY2lvbiIsInVudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwiZ3JhY2VfZGF5cyI6NX19fQ.AK8cqlpByJhPHOfhh080eE4MQuXi-orF9QZ-8-pIzbCBCCyLN7znJBWI3vJ7Wl8svHIusBN8QAMYXsjQpDoaDQ",
+            "sha256": "ad846d20454bee7ad2a18c5ad5e3b909a7726106da1d4c43c4f686697a60edd0"
+        },
+        {
+            "name": "cloud-source-empty",
+            "description": "«cloud» con «source» vacía: la condición está mal formada, la función queda inactiva y la licencia se acepta.",
+            "schema_valid": false,
+            "kid": "adelpos-test-fixture-a",
+            "installation": "installation-fixture-a",
+            "content": {
+                "schema_version": "1.1",
+                "product_id": "adel_pos",
+                "environment": "test",
+                "license_id": "10000000-0000-4000-8000-000000000118",
+                "activation_id": "30000000-0000-4000-8000-000000000118",
+                "server_id": "22222222-2222-4222-8222-222222222222",
+                "installation_public_key": "QBDclj1ZjqhgQl7bGqAcZppsXkiD6Da4oeGCVepMWYw",
+                "licensee_name": "Restaurante de Pruebas, S.A. de C.V.",
+                "license_type": "subscription",
+                "billing_period": "monthly",
+                "license_status": "active",
+                "status_reason": null,
+                "license_revision": 1,
+                "issued_at": "2026-11-16T06:30:00.000000Z",
+                "period_starts_at": "2026-11-16T06:30:00.000000Z",
+                "expires_at": "2026-12-16T06:30:00.000000Z",
+                "grace_days": 5,
+                "updates_until": "2026-12-16T06:30:00.000000Z",
+                "plan": {
+                    "plan_id": "elemental",
+                    "name": "Plan elemental",
+                    "custom": false
+                },
+                "limits": {
+                    "cash_registers": 3,
+                    "order_takers": 3,
+                    "kitchen_displays": 3
+                },
+                "features": {
+                    "cloud": true
+                },
+                "feature_terms": {
+                    "cloud": {
+                        "source": "",
+                        "until": "2026-12-16T06:30:00.000000Z",
+                        "grace_days": 5
+                    }
+                }
+            },
+            "header_json": "{\"alg\":\"EdDSA\",\"kid\":\"adelpos-test-fixture-a\",\"typ\":\"adelpos-lic+jws\"}",
+            "content_json": "{\"schema_version\":\"1.1\",\"product_id\":\"adel_pos\",\"environment\":\"test\",\"license_id\":\"10000000-0000-4000-8000-000000000118\",\"activation_id\":\"30000000-0000-4000-8000-000000000118\",\"server_id\":\"22222222-2222-4222-8222-222222222222\",\"installation_public_key\":\"QBDclj1ZjqhgQl7bGqAcZppsXkiD6Da4oeGCVepMWYw\",\"licensee_name\":\"Restaurante de Pruebas, S.A. de C.V.\",\"license_type\":\"subscription\",\"billing_period\":\"monthly\",\"license_status\":\"active\",\"status_reason\":null,\"license_revision\":1,\"issued_at\":\"2026-11-16T06:30:00.000000Z\",\"period_starts_at\":\"2026-11-16T06:30:00.000000Z\",\"expires_at\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5,\"updates_until\":\"2026-12-16T06:30:00.000000Z\",\"plan\":{\"plan_id\":\"elemental\",\"name\":\"Plan elemental\",\"custom\":false},\"limits\":{\"cash_registers\":3,\"order_takers\":3,\"kitchen_displays\":3},\"features\":{\"cloud\":true},\"feature_terms\":{\"cloud\":{\"source\":\"\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5}}}",
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImFkZWxwb3MtdGVzdC1maXh0dXJlLWEiLCJ0eXAiOiJhZGVscG9zLWxpYytqd3MifQ.eyJzY2hlbWFfdmVyc2lvbiI6IjEuMSIsInByb2R1Y3RfaWQiOiJhZGVsX3BvcyIsImVudmlyb25tZW50IjoidGVzdCIsImxpY2Vuc2VfaWQiOiIxMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMTgiLCJhY3RpdmF0aW9uX2lkIjoiMzAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMTE4Iiwic2VydmVyX2lkIjoiMjIyMjIyMjItMjIyMi00MjIyLTgyMjItMjIyMjIyMjIyMjIyIiwiaW5zdGFsbGF0aW9uX3B1YmxpY19rZXkiOiJRQkRjbGoxWmpxaGdRbDdiR3FBY1pwcHNYa2lENkRhNG9lR0NWZXBNV1l3IiwibGljZW5zZWVfbmFtZSI6IlJlc3RhdXJhbnRlIGRlIFBydWViYXMsIFMuQS4gZGUgQy5WLiIsImxpY2Vuc2VfdHlwZSI6InN1YnNjcmlwdGlvbiIsImJpbGxpbmdfcGVyaW9kIjoibW9udGhseSIsImxpY2Vuc2Vfc3RhdHVzIjoiYWN0aXZlIiwic3RhdHVzX3JlYXNvbiI6bnVsbCwibGljZW5zZV9yZXZpc2lvbiI6MSwiaXNzdWVkX2F0IjoiMjAyNi0xMS0xNlQwNjozMDowMC4wMDAwMDBaIiwicGVyaW9kX3N0YXJ0c19hdCI6IjIwMjYtMTEtMTZUMDY6MzA6MDAuMDAwMDAwWiIsImV4cGlyZXNfYXQiOiIyMDI2LTEyLTE2VDA2OjMwOjAwLjAwMDAwMFoiLCJncmFjZV9kYXlzIjo1LCJ1cGRhdGVzX3VudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwicGxhbiI6eyJwbGFuX2lkIjoiZWxlbWVudGFsIiwibmFtZSI6IlBsYW4gZWxlbWVudGFsIiwiY3VzdG9tIjpmYWxzZX0sImxpbWl0cyI6eyJjYXNoX3JlZ2lzdGVycyI6Mywib3JkZXJfdGFrZXJzIjozLCJraXRjaGVuX2Rpc3BsYXlzIjozfSwiZmVhdHVyZXMiOnsiY2xvdWQiOnRydWV9LCJmZWF0dXJlX3Rlcm1zIjp7ImNsb3VkIjp7InNvdXJjZSI6IiIsInVudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwiZ3JhY2VfZGF5cyI6NX19fQ.OUdNGNwLv0C42bDzqINZdrt5tiD3VBwLAq8IS20YoUNdhmbz7rSr_I9dVfdLbxZIATiTjE5EZuPFM4Df04i-BA",
+            "sha256": "05ab4c4201cda85e0f7f73f0c50066cbb1aaed285273f583842f85dfbafb5931"
+        },
+        {
+            "name": "cloud-terms-extra-field",
+            "description": "«cloud» con un campo de más en su condición: la condición está mal formada, la función queda inactiva y la licencia se acepta.",
+            "schema_valid": false,
+            "kid": "adelpos-test-fixture-a",
+            "installation": "installation-fixture-a",
+            "content": {
+                "schema_version": "1.1",
+                "product_id": "adel_pos",
+                "environment": "test",
+                "license_id": "10000000-0000-4000-8000-000000000119",
+                "activation_id": "30000000-0000-4000-8000-000000000119",
+                "server_id": "22222222-2222-4222-8222-222222222222",
+                "installation_public_key": "QBDclj1ZjqhgQl7bGqAcZppsXkiD6Da4oeGCVepMWYw",
+                "licensee_name": "Restaurante de Pruebas, S.A. de C.V.",
+                "license_type": "subscription",
+                "billing_period": "monthly",
+                "license_status": "active",
+                "status_reason": null,
+                "license_revision": 1,
+                "issued_at": "2026-11-16T06:30:00.000000Z",
+                "period_starts_at": "2026-11-16T06:30:00.000000Z",
+                "expires_at": "2026-12-16T06:30:00.000000Z",
+                "grace_days": 5,
+                "updates_until": "2026-12-16T06:30:00.000000Z",
+                "plan": {
+                    "plan_id": "elemental",
+                    "name": "Plan elemental",
+                    "custom": false
+                },
+                "limits": {
+                    "cash_registers": 3,
+                    "order_takers": 3,
+                    "kitchen_displays": 3
+                },
+                "features": {
+                    "cloud": true
+                },
+                "feature_terms": {
+                    "cloud": {
+                        "source": "plan",
+                        "until": "2026-12-16T06:30:00.000000Z",
+                        "grace_days": 5,
+                        "price": "300.00"
+                    }
+                }
+            },
+            "header_json": "{\"alg\":\"EdDSA\",\"kid\":\"adelpos-test-fixture-a\",\"typ\":\"adelpos-lic+jws\"}",
+            "content_json": "{\"schema_version\":\"1.1\",\"product_id\":\"adel_pos\",\"environment\":\"test\",\"license_id\":\"10000000-0000-4000-8000-000000000119\",\"activation_id\":\"30000000-0000-4000-8000-000000000119\",\"server_id\":\"22222222-2222-4222-8222-222222222222\",\"installation_public_key\":\"QBDclj1ZjqhgQl7bGqAcZppsXkiD6Da4oeGCVepMWYw\",\"licensee_name\":\"Restaurante de Pruebas, S.A. de C.V.\",\"license_type\":\"subscription\",\"billing_period\":\"monthly\",\"license_status\":\"active\",\"status_reason\":null,\"license_revision\":1,\"issued_at\":\"2026-11-16T06:30:00.000000Z\",\"period_starts_at\":\"2026-11-16T06:30:00.000000Z\",\"expires_at\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5,\"updates_until\":\"2026-12-16T06:30:00.000000Z\",\"plan\":{\"plan_id\":\"elemental\",\"name\":\"Plan elemental\",\"custom\":false},\"limits\":{\"cash_registers\":3,\"order_takers\":3,\"kitchen_displays\":3},\"features\":{\"cloud\":true},\"feature_terms\":{\"cloud\":{\"source\":\"plan\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5,\"price\":\"300.00\"}}}",
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImFkZWxwb3MtdGVzdC1maXh0dXJlLWEiLCJ0eXAiOiJhZGVscG9zLWxpYytqd3MifQ.eyJzY2hlbWFfdmVyc2lvbiI6IjEuMSIsInByb2R1Y3RfaWQiOiJhZGVsX3BvcyIsImVudmlyb25tZW50IjoidGVzdCIsImxpY2Vuc2VfaWQiOiIxMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMTkiLCJhY3RpdmF0aW9uX2lkIjoiMzAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMTE5Iiwic2VydmVyX2lkIjoiMjIyMjIyMjItMjIyMi00MjIyLTgyMjItMjIyMjIyMjIyMjIyIiwiaW5zdGFsbGF0aW9uX3B1YmxpY19rZXkiOiJRQkRjbGoxWmpxaGdRbDdiR3FBY1pwcHNYa2lENkRhNG9lR0NWZXBNV1l3IiwibGljZW5zZWVfbmFtZSI6IlJlc3RhdXJhbnRlIGRlIFBydWViYXMsIFMuQS4gZGUgQy5WLiIsImxpY2Vuc2VfdHlwZSI6InN1YnNjcmlwdGlvbiIsImJpbGxpbmdfcGVyaW9kIjoibW9udGhseSIsImxpY2Vuc2Vfc3RhdHVzIjoiYWN0aXZlIiwic3RhdHVzX3JlYXNvbiI6bnVsbCwibGljZW5zZV9yZXZpc2lvbiI6MSwiaXNzdWVkX2F0IjoiMjAyNi0xMS0xNlQwNjozMDowMC4wMDAwMDBaIiwicGVyaW9kX3N0YXJ0c19hdCI6IjIwMjYtMTEtMTZUMDY6MzA6MDAuMDAwMDAwWiIsImV4cGlyZXNfYXQiOiIyMDI2LTEyLTE2VDA2OjMwOjAwLjAwMDAwMFoiLCJncmFjZV9kYXlzIjo1LCJ1cGRhdGVzX3VudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwicGxhbiI6eyJwbGFuX2lkIjoiZWxlbWVudGFsIiwibmFtZSI6IlBsYW4gZWxlbWVudGFsIiwiY3VzdG9tIjpmYWxzZX0sImxpbWl0cyI6eyJjYXNoX3JlZ2lzdGVycyI6Mywib3JkZXJfdGFrZXJzIjozLCJraXRjaGVuX2Rpc3BsYXlzIjozfSwiZmVhdHVyZXMiOnsiY2xvdWQiOnRydWV9LCJmZWF0dXJlX3Rlcm1zIjp7ImNsb3VkIjp7InNvdXJjZSI6InBsYW4iLCJ1bnRpbCI6IjIwMjYtMTItMTZUMDY6MzA6MDAuMDAwMDAwWiIsImdyYWNlX2RheXMiOjUsInByaWNlIjoiMzAwLjAwIn19fQ.7NKUxH3o0dPY4T-Og7acK11FZQ4f_Ju38pnP_2KKXMhld_QX8VotkrEC7EtCyL2zcS7Bc-y581fCFQhbrW8kBA",
+            "sha256": "bbebe71be83109f1abf68706cd370aa6ea791e48d969e98c6584c7f274f10407"
+        },
+        {
+            "name": "cloud-grace-out-of-range",
+            "description": "«cloud» con «grace_days» de 31, fuera de 0 a 30: la condición está mal formada, la función queda inactiva y la licencia se acepta.",
+            "schema_valid": false,
+            "kid": "adelpos-test-fixture-a",
+            "installation": "installation-fixture-a",
+            "content": {
+                "schema_version": "1.1",
+                "product_id": "adel_pos",
+                "environment": "test",
+                "license_id": "10000000-0000-4000-8000-000000000120",
+                "activation_id": "30000000-0000-4000-8000-000000000120",
+                "server_id": "22222222-2222-4222-8222-222222222222",
+                "installation_public_key": "QBDclj1ZjqhgQl7bGqAcZppsXkiD6Da4oeGCVepMWYw",
+                "licensee_name": "Restaurante de Pruebas, S.A. de C.V.",
+                "license_type": "subscription",
+                "billing_period": "monthly",
+                "license_status": "active",
+                "status_reason": null,
+                "license_revision": 1,
+                "issued_at": "2026-11-16T06:30:00.000000Z",
+                "period_starts_at": "2026-11-16T06:30:00.000000Z",
+                "expires_at": "2026-12-16T06:30:00.000000Z",
+                "grace_days": 5,
+                "updates_until": "2026-12-16T06:30:00.000000Z",
+                "plan": {
+                    "plan_id": "elemental",
+                    "name": "Plan elemental",
+                    "custom": false
+                },
+                "limits": {
+                    "cash_registers": 3,
+                    "order_takers": 3,
+                    "kitchen_displays": 3
+                },
+                "features": {
+                    "cloud": true
+                },
+                "feature_terms": {
+                    "cloud": {
+                        "source": "plan",
+                        "until": "2026-12-16T06:30:00.000000Z",
+                        "grace_days": 31
+                    }
+                }
+            },
+            "header_json": "{\"alg\":\"EdDSA\",\"kid\":\"adelpos-test-fixture-a\",\"typ\":\"adelpos-lic+jws\"}",
+            "content_json": "{\"schema_version\":\"1.1\",\"product_id\":\"adel_pos\",\"environment\":\"test\",\"license_id\":\"10000000-0000-4000-8000-000000000120\",\"activation_id\":\"30000000-0000-4000-8000-000000000120\",\"server_id\":\"22222222-2222-4222-8222-222222222222\",\"installation_public_key\":\"QBDclj1ZjqhgQl7bGqAcZppsXkiD6Da4oeGCVepMWYw\",\"licensee_name\":\"Restaurante de Pruebas, S.A. de C.V.\",\"license_type\":\"subscription\",\"billing_period\":\"monthly\",\"license_status\":\"active\",\"status_reason\":null,\"license_revision\":1,\"issued_at\":\"2026-11-16T06:30:00.000000Z\",\"period_starts_at\":\"2026-11-16T06:30:00.000000Z\",\"expires_at\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":5,\"updates_until\":\"2026-12-16T06:30:00.000000Z\",\"plan\":{\"plan_id\":\"elemental\",\"name\":\"Plan elemental\",\"custom\":false},\"limits\":{\"cash_registers\":3,\"order_takers\":3,\"kitchen_displays\":3},\"features\":{\"cloud\":true},\"feature_terms\":{\"cloud\":{\"source\":\"plan\",\"until\":\"2026-12-16T06:30:00.000000Z\",\"grace_days\":31}}}",
+            "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6ImFkZWxwb3MtdGVzdC1maXh0dXJlLWEiLCJ0eXAiOiJhZGVscG9zLWxpYytqd3MifQ.eyJzY2hlbWFfdmVyc2lvbiI6IjEuMSIsInByb2R1Y3RfaWQiOiJhZGVsX3BvcyIsImVudmlyb25tZW50IjoidGVzdCIsImxpY2Vuc2VfaWQiOiIxMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMjAiLCJhY3RpdmF0aW9uX2lkIjoiMzAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMTIwIiwic2VydmVyX2lkIjoiMjIyMjIyMjItMjIyMi00MjIyLTgyMjItMjIyMjIyMjIyMjIyIiwiaW5zdGFsbGF0aW9uX3B1YmxpY19rZXkiOiJRQkRjbGoxWmpxaGdRbDdiR3FBY1pwcHNYa2lENkRhNG9lR0NWZXBNV1l3IiwibGljZW5zZWVfbmFtZSI6IlJlc3RhdXJhbnRlIGRlIFBydWViYXMsIFMuQS4gZGUgQy5WLiIsImxpY2Vuc2VfdHlwZSI6InN1YnNjcmlwdGlvbiIsImJpbGxpbmdfcGVyaW9kIjoibW9udGhseSIsImxpY2Vuc2Vfc3RhdHVzIjoiYWN0aXZlIiwic3RhdHVzX3JlYXNvbiI6bnVsbCwibGljZW5zZV9yZXZpc2lvbiI6MSwiaXNzdWVkX2F0IjoiMjAyNi0xMS0xNlQwNjozMDowMC4wMDAwMDBaIiwicGVyaW9kX3N0YXJ0c19hdCI6IjIwMjYtMTEtMTZUMDY6MzA6MDAuMDAwMDAwWiIsImV4cGlyZXNfYXQiOiIyMDI2LTEyLTE2VDA2OjMwOjAwLjAwMDAwMFoiLCJncmFjZV9kYXlzIjo1LCJ1cGRhdGVzX3VudGlsIjoiMjAyNi0xMi0xNlQwNjozMDowMC4wMDAwMDBaIiwicGxhbiI6eyJwbGFuX2lkIjoiZWxlbWVudGFsIiwibmFtZSI6IlBsYW4gZWxlbWVudGFsIiwiY3VzdG9tIjpmYWxzZX0sImxpbWl0cyI6eyJjYXNoX3JlZ2lzdGVycyI6Mywib3JkZXJfdGFrZXJzIjozLCJraXRjaGVuX2Rpc3BsYXlzIjozfSwiZmVhdHVyZXMiOnsiY2xvdWQiOnRydWV9LCJmZWF0dXJlX3Rlcm1zIjp7ImNsb3VkIjp7InNvdXJjZSI6InBsYW4iLCJ1bnRpbCI6IjIwMjYtMTItMTZUMDY6MzA6MDAuMDAwMDAwWiIsImdyYWNlX2RheXMiOjMxfX19.pcMNOiiJApPSGcMS0AGkK_o5RUpDmbdEJOGE5cXUo-yZ6X70d--Gfgau27myJRfFKFruu9D7YHU-7-VqXS_zDQ",
+            "sha256": "24f0bc4c2ff152ebf596445c1c3d1b86e6d442b13e053efbf0aba0a0d1e844f0"
         }
     ],
     "feature_negative_licenses": [
@@ -3277,6 +3488,14 @@
             "expected_reason": "malformed_terms"
         },
         {
+            "name": "«source» vacía",
+            "license": "malformed-terms",
+            "feature": "source_vacia",
+            "now": "2026-11-20T00:00:00.000000Z",
+            "expected_active": false,
+            "expected_reason": "malformed_terms"
+        },
+        {
             "name": "«source» con un texto desconocido: no desactiva la función",
             "license": "malformed-terms",
             "feature": "source_otro_texto",
@@ -3288,6 +3507,38 @@
             "name": "la condición no es un objeto",
             "license": "malformed-terms",
             "feature": "condicion_no_objeto",
+            "now": "2026-11-20T00:00:00.000000Z",
+            "expected_active": false,
+            "expected_reason": "malformed_terms"
+        },
+        {
+            "name": "«cloud» con una «source» desconocida",
+            "license": "cloud-source-unknown",
+            "feature": "cloud",
+            "now": "2026-11-20T00:00:00.000000Z",
+            "expected_active": true,
+            "expected_reason": "active"
+        },
+        {
+            "name": "«cloud» con «source» vacía",
+            "license": "cloud-source-empty",
+            "feature": "cloud",
+            "now": "2026-11-20T00:00:00.000000Z",
+            "expected_active": false,
+            "expected_reason": "malformed_terms"
+        },
+        {
+            "name": "«cloud» con un campo de más en su condición",
+            "license": "cloud-terms-extra-field",
+            "feature": "cloud",
+            "now": "2026-11-20T00:00:00.000000Z",
+            "expected_active": false,
+            "expected_reason": "malformed_terms"
+        },
+        {
+            "name": "«cloud» con «grace_days» fuera de rango",
+            "license": "cloud-grace-out-of-range",
+            "feature": "cloud",
             "now": "2026-11-20T00:00:00.000000Z",
             "expected_active": false,
             "expected_reason": "malformed_terms"
@@ -3310,7 +3561,11 @@
             "cloud-beyond-license",
             "cloud-terms-without-feature",
             "cloud-feature-without-terms",
-            "malformed-terms"
+            "malformed-terms",
+            "cloud-source-unknown",
+            "cloud-source-empty",
+            "cloud-terms-extra-field",
+            "cloud-grace-out-of-range"
         ],
         "rejected_licenses": [
             {

@@ -7,6 +7,7 @@ use AdelPos\License\Domain\{
 	CloudCharge,
 	CloudChargeRefused,
 	CloudEntitlement,
+	CloudState,
 	Input,
 	LicenseContent,
 	Money,
@@ -333,7 +334,17 @@ final class CloudService
 			throw new Problem('El plan de esta licencia ya incluye ' . self::NAME . ': no se vende como agregado.');
 		}
 		$zone = $this->zone($license);
-		$paidAt = $this->payments->paidAt($request['paid_at'], $zone, $license['license_id']);
+		// Mientras conserve la función por plan aunque su plan ya no la incluya, el agregado no se activa ni se
+		// cobra (contrato §11.5, C4), cualquiera que sea la fecha de pago escrita.
+		$keptUntil = CloudState::keptByPlanUntil($license, $includes);
+		if ($keptUntil !== null && $this->clock->now() < $keptUntil) {
+			throw new Problem(CloudState::keptByPlanReason($keptUntil, $zone));
+		}
+		$paidAt = $this->payments->addonPaidAt($request['paid_at'], $zone, $license['license_id']);
+		// Pasado ese instante, tampoco con una fecha de pago anterior a él: el agregado empieza después.
+		if ($keptUntil !== null && $paidAt < $keptUntil) {
+			throw new Problem(CloudState::keptByPlanReason($keptUntil, $zone));
+		}
 		$addon = null;
 		if ($license['cloud_source'] === 'addon') {
 			$addon = [

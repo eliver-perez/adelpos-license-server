@@ -2,8 +2,8 @@
 use AdelPos\License\Domain\CloudState;
 use AdelPos\License\Http\View as V;
 
-// Sección «ADEL POS Cloud» del detalle (contrato §11.5; etapa 6, Fase 6): estado, hasta cuándo con su tolerancia,
-// próximo corte, aviso si el plan dejó de incluirla, las acciones que aplican y el historial de la función.
+// Sección «ADEL POS Cloud» del detalle (contrato §11.5; etapa 6, Fase 6, y etapa 7, Fase 1): estado, hasta cuándo
+// con su tolerancia, próximo corte, aviso si el plan dejó de incluirla, las acciones que aplican y el historial.
 // Espera las variables de license-detail.php; la sección trae cloud_events, plan_includes_cloud y
 // cloud_addon_price.
 $cloudState = CloudState::of($license, $now);
@@ -15,9 +15,14 @@ $nextCut = $activated ? CloudState::nextCut($license, $now, $zone) : null;
 $nextCutText = $nextCut === null ? '—' : V::date($nextCut->format('Y-m-d H:i:s.u'), $zone);
 $type = $license['license_type'];
 $planIncludes = (bool) $license['plan_includes_cloud'];
+// Mientras la conserve por plan aunque su plan ya no la incluya, el agregado no se activa ni se cobra (contrato
+// §11.5, C4).
+$keptUntil = CloudState::keptByPlanUntil($license, $planIncludes);
+$keptByPlan = $keptUntil !== null && $now < $keptUntil;
 // Acciones que aplican (contrato §11.5): el agregado solo en una licencia activada y no revocada, nunca en una
-// prueba ni en una suscripción cuyo plan la incluye. Las que no aplican no se muestran.
-$canSell = $canChange && $activated && $type !== 'trial' && !($type === 'subscription' && $planIncludes);
+// prueba ni en una suscripción cuyo plan la incluye o que la conserva por plan. Las que no aplican no se muestran.
+$includedByPlan = $type === 'subscription' && $planIncludes;
+$canSell = $canChange && $activated && $type !== 'trial' && !$includedByPlan && !$keptByPlan;
 $canActivate = $canSell && $cloudSource !== 'addon';
 $canPay = $canSell && $cloudSource === 'addon';
 $canRemove = $canChange && $cloudSource === 'addon';
@@ -29,7 +34,8 @@ if (!$canSell && $cloudSource !== 'addon') {
 		$license['commercial_status'] !== 'issued' => 'La licencia está revocada: conserva lo que tenía al revocarse.',
 		$type === 'trial' => 'Una prueba la tiene solo si su plan la incluye; nunca como agregado.',
 		!$activated => 'El agregado se activa cuando la licencia ya está activada.',
-		$type === 'subscription' && $planIncludes => 'El plan de esta licencia ya la incluye.',
+		$includedByPlan => 'El plan de esta licencia ya la incluye.',
+		$keptByPlan => CloudState::keptByPlanReason($keptUntil, $zone),
 		default => '',
 	};
 }

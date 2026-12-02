@@ -100,9 +100,9 @@ result := EvaluateFeature(license, "cloud", now)
 // result.Active: activa o no. result.Reason: qué condición lo decidió ("active", "grace", "expired"…).
 ```
 
-- `source` (`plan` o `addon`) es **informativo**: no cambia cómo se evalúa. Con otro texto la función sigue activa; si no es texto, la condición está mal formada (§4.1; casos `source_otro_texto` y `source_numero`).
+- `source` es **informativo**: no cambia cómo se evalúa. El servidor solo firma `plan` o `addon`, pero con cualquier otro texto no vacío la función se evalúa igual; si está vacío o no es texto, la condición está mal formada (§4.1; casos `source_otro_texto`, `source_vacia` y `source_numero`).
 - La función tiene su propia tolerancia (`grace_days`), independiente de la de la licencia: una licencia vencida apaga la función aunque su `until` no haya llegado (condición 2).
-- Los 34 casos de `feature_cases` de `vectors.json` traen el instante exacto y el resultado esperado de cada condición.
+- Los 39 casos de `feature_cases` de `vectors.json` traen el instante exacto y el resultado esperado de cada condición.
 
 ---
 

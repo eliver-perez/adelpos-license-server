@@ -4,7 +4,9 @@ const assert = require('node:assert/strict');
 // ADEL POS Cloud en el panel (etapa 6, Fase 6): el precio del agregado en el catálogo, la sección de la licencia,
 // activar el agregado con su vista previa, quitarlo con su motivo, el filtro de la lista, la columna del cliente y
 // la casilla del plan con la vista previa de quitarla. Usa «Restaurante del Norte» (perpetua activada) de
-// prepare-panel.php. Toma las capturas de escritorio y de teléfono (390 px) de cada pantalla nueva.
+// prepare-panel.php y, desde la etapa 7, «Cocina Regional» (suscripción del plan premium después del ciclo
+// comercial) para la licencia que conserva la función por plan. Toma las capturas de escritorio y de teléfono
+// (390 px) de cada pantalla nueva.
 module.exports = async function cloudPanel({ page, screenshot }) {
 	const submit = async (button) => Promise.all([page.waitForNavigation({ waitUntil: 'load' }), button.click()]);
 	const fitsPhone = async (where) => {
@@ -75,15 +77,17 @@ module.exports = async function cloudPanel({ page, screenshot }) {
 		/Agregado retirado[\s\S]*Prueba del panel/,
 	);
 
-	// 6. «Incluye ADEL POS Cloud» en un plan, y la vista previa de quitarla.
+	// 6. «Incluye ADEL POS Cloud» en un plan, también para las existentes, y la vista previa de quitarla: la
+	// suscripción premium «Cocina Regional» la recibe por plan.
 	await page.goto('/admin/plans/premium');
 	await page.locator('[data-testid="includes-cloud"]').check();
+	await page.locator('#plan-form [name="apply_to"][value="existing"]').check();
 	await submit(page.getByRole('button', { name: 'Guardar plan' }));
 	await page.goto('/admin/plans/premium');
 	assert.equal(await page.locator('[data-testid="includes-cloud"]').isChecked(), true);
 	assert.match(
 		await page.locator('[data-testid="cloud-removal-preview"]').innerText(),
-		/Si quitas ADEL POS Cloud:[\s\S]*0 licencias de 0 clientes/,
+		/Si quitas ADEL POS Cloud:[\s\S]*1 licencia de 1 cliente[\s\S]*Cocina Regional/,
 	);
 	await screenshot('plan-cloud-desktop');
 
@@ -99,5 +103,41 @@ module.exports = async function cloudPanel({ page, screenshot }) {
 		await fitsPhone(route);
 		await screenshot(name);
 	}
+	await page.setViewportSize({ width: 1440, height: 1000 });
+
+	// 8. Quitarla del plan (etapa 7, contrato §11.5, C4): «Cocina Regional» la conserva por plan hasta su
+	// vencimiento, y mientras tanto el agregado no se activa ni se cobra. El panel no muestra esas acciones y dice
+	// por qué; por la dirección directa, el servidor responde con el mismo motivo.
+	await page.goto('/admin/plans/premium');
+	await page.locator('[data-testid="includes-cloud"]').uncheck();
+	await page.locator('[name="confirm_cloud_removal"]').check();
+	await submit(page.getByRole('button', { name: 'Guardar plan' }));
+	await page.goto('/admin/licenses?q=' + encodeURIComponent('Cocina Regional'));
+	await submit(page.getByRole('link', { name: 'Cocina Regional' }));
+	const keptURL = page.url().split('?')[0];
+	await page.goto(keptURL + '?section=cloud');
+	const kept = page.locator('[data-testid="cloud-section"]');
+	assert.match(await kept.innerText(), /Incluida en el plan/);
+	assert.match(await kept.locator('[data-testid="cloud-plan-stopped"]').innerText(), /ya no incluye ADEL POS Cloud/);
+	const reason = await kept.locator('[data-testid="cloud-why-not"]').innerText();
+	assert.match(
+		reason,
+		/^Incluida en el plan hasta el \d{2}\/\d{2}\/\d{4} · \d{2}:\d{2} \S+; el agregado se puede activar después\.$/,
+	);
+	for (const action of ['Activar agregado', 'Registrar pago del agregado', 'Quitar agregado']) {
+		assert.equal(await kept.getByRole('link', { name: action }).count(), 0, action);
+	}
+	await screenshot('license-cloud-kept-desktop');
+	// La página del agregado por su dirección directa: 422 con el mismo motivo y sin el botón para activarlo. Se
+	// pide sin navegar, como las demás respuestas 422 del recorrido, para que no cuente como error de la consola.
+	const direct = await page.request.get(keptURL + '/cloud');
+	assert.equal(direct.status(), 422);
+	const directPage = await direct.text();
+	assert.equal(directPage.includes('data-testid="quote-error">' + reason + '</div>'), true);
+	assert.equal(directPage.includes('Activar el agregado</button>'), false);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto(keptURL + '?section=cloud');
+	await fitsPhone('licencia que conserva ADEL POS Cloud por plan');
+	await screenshot('license-cloud-kept-mobile');
 	await page.setViewportSize({ width: 1440, height: 1000 });
 };
